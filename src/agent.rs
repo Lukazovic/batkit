@@ -228,20 +228,79 @@ impl Recorder {
     }
 }
 
-/// Idle power while on battery, measured from history and refreshed every 10 minutes.
+/// Idle and average power while on battery, measured from the last 7 days of
+/// history and refreshed every 10 minutes.
 #[derive(Default)]
 pub struct Baseline {
     value: Option<f64>,
+    usual: Option<f64>,
     at: Option<Instant>,
 }
 
 impl Baseline {
-    pub fn get(&mut self, db: &Db) -> Option<f64> {
+    fn refresh(&mut self, db: &Db) {
         if self.at.is_none_or(|t| t.elapsed() >= Duration::from_secs(600)) {
-            self.value = db.baseline_power(now_ts() - 7 * 86_400).ok().flatten();
+            let since = now_ts() - 7 * 86_400;
+            self.value = db.baseline_power(since).ok().flatten();
+            self.usual = db.avg_discharge_power(since).ok().flatten();
             self.at = Some(Instant::now());
         }
+    }
+
+    /// Idle power (display & system).
+    pub fn get(&mut self, db: &Db) -> Option<f64> {
+        self.refresh(db);
         self.value
+    }
+
+    /// Usual (average) discharge power.
+    pub fn usual(&mut self, db: &Db) -> Option<f64> {
+        self.refresh(db);
+        self.usual
+    }
+}
+
+fn notify(summary: &str, body: &str) {
+    let _ = notify_rust::Notification::new()
+        .appname("batkit")
+        .summary(summary)
+        .body(body)
+        .icon("battery-caution-symbolic")
+        .show();
+}
+
+/// Warns when the same app blocks sleep for 30 minutes while on battery.
+#[derive(Default)]
+struct BlockerWatch {
+    first_seen: std::collections::HashMap<String, i64>,
+    last_alert: std::collections::HashMap<String, i64>,
+    checked: Option<Instant>,
+}
+
+impl BlockerWatch {
+    const AFTER_S: i64 = 30 * 60;
+    const COOLDOWN_S: i64 = 2 * 3600;
+
+    fn check(&mut self, ts: i64, on_battery: bool, lang: crate::i18n::Lang) {
+        if !on_battery {
+            self.first_seen.clear();
+            return;
+        }
+        if self.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+            return;
+        }
+        self.checked = Some(Instant::now());
+        let Some(blockers) = crate::insights::sleep_blockers() else { return };
+        self.first_seen.retain(|who, _| blockers.iter().any(|b| &b.who == who));
+        for b in blockers {
+            let since = *self.first_seen.entry(b.who.clone()).or_insert(ts);
+            let cooled = self.last_alert.get(&b.who).is_none_or(|t| ts - t >= Self::COOLDOWN_S);
+            if ts - since >= Self::AFTER_S && cooled {
+                self.last_alert.insert(b.who.clone(), ts);
+                let t = lang.t();
+                notify(t.alert_awake_title, &format!("{}: {}", b.who, b.why));
+            }
+        }
     }
 }
 
@@ -280,6 +339,8 @@ pub fn run() -> ExitCode {
 
     let mut sampler = Sampler::new();
     let mut baseline = Baseline::default();
+    let mut drain = crate::insights::DrainAlert::default();
+    let mut blockers = BlockerWatch::default();
     let mut last_ts: Option<i64> = None;
     loop {
         let started = Instant::now();
@@ -291,7 +352,23 @@ pub fn run() -> ExitCode {
                     sample.brightness = usage::brightness();
                     let on_battery = sample.state == "discharging";
                     let base = baseline.get(rec.db());
+                    sampler.set_detailed(cfg.detailed);
                     let snap = sampler.sample(sample.power_w, on_battery, base);
+                    if cfg.alerts {
+                        let usual = baseline.usual(rec.db());
+                        if drain.check(sample.ts, sample.power_w, on_battery, usual) {
+                            let t = cfg.lang().t();
+                            let lang = cfg.lang();
+                            let top = snap.apps.first().map_or(t.na.to_owned(), |a| a.name.clone());
+                            let body = t
+                                .alert_drain_body
+                                .replace("{w}", &lang.num(sample.power_w.map(|w| w as f32), 1, "W"))
+                                .replace("{u}", &lang.num(usual.map(|u| u as f32), 1, "W"))
+                                .replace("{app}", &top);
+                            notify(t.alert_drain_title, &body);
+                        }
+                        blockers.check(sample.ts, on_battery, cfg.lang());
+                    }
                     let dt = last_ts.map_or(0, |t| sample.ts - t).clamp(0, 2 * cfg.interval().as_secs() as i64);
                     last_ts = Some(sample.ts);
                     tray_state.power_w = sample.power_w;

@@ -95,6 +95,9 @@ fn draining_card(ui: &mut egui::Ui, snap: &Snapshot, lang: Lang) {
                     color: BLUE,
                 })
                 .collect();
+            if rows.is_empty() {
+                ui.label(RichText::new(t.measuring).color(WEAK));
+            }
             usage_rows(ui, &rows);
         }
     });

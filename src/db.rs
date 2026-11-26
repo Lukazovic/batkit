@@ -228,31 +228,11 @@ impl Db {
         rows.collect()
     }
 
-    pub fn last_sample(&self) -> Result<Option<Sample>> {
-        self.conn
-            .query_row(
-                "SELECT ts, power_w, charge, energy_wh, state, on_ac, brightness
-                 FROM samples ORDER BY ts DESC LIMIT 1",
-                [],
-                |r| {
-                    Ok(Sample {
-                        ts: r.get(0)?,
-                        power_w: r.get(1)?,
-                        charge: r.get(2)?,
-                        energy_wh: r.get(3)?,
-                        state: r.get(4)?,
-                        on_ac: r.get(5)?,
-                        brightness: r.get(6)?,
-                    })
-                },
-            )
-            .optional()
-    }
-
-    /// Average discharge power over the last `days`, for "is this unusual?" checks.
+    /// Average discharge power since `since`, for "is this unusual?" checks.
+    /// `None` until there are at least 30 minutes of samples.
     pub fn avg_discharge_power(&self, since: i64) -> Result<Option<f64>> {
         self.conn.query_row(
-            "SELECT AVG(power_w) FROM (
+            "SELECT CASE WHEN COUNT(*) >= 180 THEN AVG(power_w) END FROM (
                 SELECT power_w FROM samples WHERE ts >= ?1 AND state = 'discharging' AND power_w > 0
                 UNION ALL
                 SELECT power_w FROM samples_1m WHERE ts >= ?1 AND state = 'discharging' AND power_w > 0)",

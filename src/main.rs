@@ -7,8 +7,10 @@ mod battery;
 mod cli;
 mod config;
 mod db;
+mod export;
 mod gui;
 mod i18n;
+mod insights;
 mod tray;
 mod usage;
 
@@ -25,7 +27,8 @@ Usage:
     batkit --agent          record history in the background (keep it running)
     batkit --autostart on   start recording at login (off to disable, no value to check)
     batkit --history [N]    last N charge/discharge sessions (default 20)
-    batkit --tab <name>     open the window on a tab: now, history, sessions, settings
+    batkit --export csv     export history (also json; --out DIR, --days N, default 30)
+    batkit --tab <name>     open the window on a tab: now, history, sessions, insights, settings
     batkit --lang <code>    language: en-US, pt-BR or es-ES (default: OS language)
     batkit --help           this help";
 
@@ -61,6 +64,31 @@ fn main() -> ExitCode {
         };
         return match autostart::set(on) {
             Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Some(i) = args.iter().position(|a| a == "--export") {
+        attach_console();
+        let Some(format) = args.get(i + 1).and_then(|f| export::Format::parse(f)) else {
+            eprintln!("--export csv|json [--out DIR] [--days N]");
+            return ExitCode::FAILURE;
+        };
+        let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|j| args.get(j + 1));
+        let dir = value("--out").map_or_else(|| std::path::PathBuf::from("."), std::path::PathBuf::from);
+        let days = value("--days").and_then(|d| d.parse().ok()).unwrap_or(30);
+        let result = db::Db::open()
+            .map_err(|e| e.to_string())
+            .and_then(|db| export::export(&db, format, &dir, days));
+        return match result {
+            Ok(files) => {
+                for f in files {
+                    println!("{}", f.display());
+                }
+                ExitCode::SUCCESS
+            }
             Err(e) => {
                 eprintln!("{e}");
                 ExitCode::FAILURE

@@ -1,6 +1,7 @@
 //! Desktop window: tabs for the live view, history and sessions.
 
 mod history;
+mod insights;
 mod now;
 mod sessions;
 mod settings;
@@ -24,6 +25,7 @@ enum Tab {
     Now,
     History,
     Sessions,
+    Insights,
     Settings,
 }
 
@@ -33,6 +35,7 @@ impl Tab {
             "now" => Some(Tab::Now),
             "history" => Some(Tab::History),
             "sessions" => Some(Tab::Sessions),
+            "insights" => Some(Tab::Insights),
             "settings" => Some(Tab::Settings),
             _ => None,
         }
@@ -74,6 +77,7 @@ struct App {
     agent_error: Option<String>,
     history: history::HistoryTab,
     sessions: sessions::SessionsTab,
+    insights: insights::InsightsTab,
     settings: settings::SettingsTab,
 }
 
@@ -101,6 +105,7 @@ impl App {
             agent_error: None,
             history: Default::default(),
             sessions: Default::default(),
+            insights: Default::default(),
             settings: Default::default(),
         };
         app.refresh();
@@ -124,6 +129,7 @@ impl App {
             Ok(db) => self.baseline.get(db),
             Err(_) => None,
         };
+        self.sampler.set_detailed(self.cfg.detailed);
         self.snapshot = self.sampler.sample(power, on_battery, base);
     }
 
@@ -194,19 +200,25 @@ impl eframe::App for App {
             let lang = self.lang;
             let db = self.db.as_ref().ok();
             let mut action = None;
+            let mut refresh_clicked = false;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.tab {
                     Tab::Now => {
+                        refresh_clicked = now_toolbar(ui, &self.data, &mut self.copied_at, lang);
                         now::show(ui, &self.data, &self.snapshot, lang);
                         ui.label(RichText::new(t.health_note).size(11.5).color(WEAK));
                     }
                     Tab::History => self.history.show(ui, db, lang),
                     Tab::Sessions => self.sessions.show(ui, db, lang),
+                    Tab::Insights => self.insights.show(ui, db, &mut self.cfg, lang),
                     Tab::Settings => {
                         action = self.settings.show(ui, &mut self.cfg, self.agent_running, self.agent_paused, lang);
                     }
                 });
+            if refresh_clicked {
+                self.refresh();
+            }
             match action {
                 Some(settings::Action::StartAgent) => self.start_agent(),
                 Some(settings::Action::StopAgent) => self.stop_agent(),
@@ -255,27 +267,35 @@ impl App {
                     (Tab::Now, t.tab_now),
                     (Tab::History, t.tab_history),
                     (Tab::Sessions, t.tab_sessions),
+                    (Tab::Insights, t.tab_insights),
                     (Tab::Settings, t.tab_settings),
                 ],
             );
-            if self.tab == Tab::Now {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(t.refresh).clicked() {
-                        self.refresh();
-                    }
-                    let copied = self
-                        .copied_at
-                        .is_some_and(|at| at.elapsed() < Duration::from_secs(2));
-                    if ui.button(if copied { t.copied } else { t.copy_json }).clicked() {
-                        if let Ok(list) = &self.data {
-                            if let Ok(json) = serde_json::to_string_pretty(list) {
-                                ui.ctx().output_mut(|o| o.copied_text = json);
-                                self.copied_at = Some(Instant::now());
-                            }
-                        }
-                    }
-                });
-            }
         });
     }
+}
+
+/// Copy JSON / Refresh, above the battery cards. Returns true when Refresh was clicked.
+fn now_toolbar(
+    ui: &mut egui::Ui,
+    data: &Result<Vec<BatteryInfo>, String>,
+    copied_at: &mut Option<Instant>,
+    lang: Lang,
+) -> bool {
+    let t = lang.t();
+    let mut refresh = false;
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            refresh = ui.button(t.refresh).clicked();
+            let copied = copied_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2));
+            if ui.button(if copied { t.copied } else { t.copy_json }).clicked() {
+                if let Ok(Ok(json)) = data.as_ref().map(serde_json::to_string_pretty) {
+                    ui.ctx().output_mut(|o| o.copied_text = json);
+                    *copied_at = Some(Instant::now());
+                }
+            }
+        });
+    });
+    ui.add_space(4.0);
+    refresh
 }

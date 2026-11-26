@@ -17,6 +17,10 @@ pub struct Config {
     pub keep_days: u32,
     /// Show the agent's icon in the system tray (applies when the agent starts).
     pub tray: bool,
+    /// Desktop notifications for unusual drain and apps blocking sleep.
+    pub alerts: bool,
+    /// Use measured CPU power (RAPL on Linux) when the OS lets batkit read it.
+    pub detailed: bool,
 }
 
 impl Default for Config {
@@ -27,6 +31,8 @@ impl Default for Config {
             raw_days: 7,
             keep_days: 90,
             tray: true,
+            alerts: true,
+            detailed: true,
         }
     }
 }

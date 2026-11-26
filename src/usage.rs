@@ -49,6 +49,7 @@ impl Snapshot {
 pub struct Sampler {
     sys: Option<System>,
     ncpu: usize,
+    rapl: Option<crate::insights::Rapl>,
 }
 
 impl Sampler {
@@ -57,6 +58,7 @@ impl Sampler {
         let mut s = Sampler {
             sys: System::new().ok(),
             ncpu,
+            rapl: None,
         };
         s.refresh(); // CPU usage is measured between two refreshes
         s
@@ -94,21 +96,40 @@ impl Sampler {
         v
     }
 
+    /// Turns detailed mode (measured CPU power) on or off.
+    pub fn set_detailed(&mut self, on: bool) {
+        if on && self.rapl.is_none() {
+            self.rapl = crate::insights::Rapl::open(std::path::Path::new(crate::insights::RAPL_DIR));
+            if let Some(r) = &mut self.rapl {
+                r.power_w(); // first reading only sets the start
+            }
+        } else if !on {
+            self.rapl = None;
+        }
+    }
+
     /// `power_w` is the battery's discharge power; only used when `on_battery`.
     pub fn sample(&mut self, power_w: Option<f64>, on_battery: bool, baseline_w: Option<f64>) -> Snapshot {
         let apps = self.cpu_by_app();
-        attribute(apps, power_w.filter(|_| on_battery), baseline_w)
+        let cpu_w = self.rapl.as_mut().and_then(|r| r.power_w());
+        attribute(apps, power_w.filter(|_| on_battery), baseline_w, cpu_w)
     }
 }
 
 /// Splits battery power between apps: `power − baseline`, in proportion to CPU.
 /// `apps` = (name, CPU %), busiest first. `power` = `None` when not on battery.
-pub fn attribute(apps: Vec<(String, f32)>, power: Option<f64>, baseline_w: Option<f64>) -> Snapshot {
+/// With `cpu_w` (measured CPU package power), apps share that instead and the rest
+/// of the battery power is display & system.
+pub fn attribute(apps: Vec<(String, f32)>, power: Option<f64>, baseline_w: Option<f64>, cpu_w: Option<f64>) -> Snapshot {
     let cpu_sum: f32 = apps.iter().map(|a| a.1).sum();
     let power = power.filter(|p| *p > 0.0);
     let (baseline, dynamic) = match power {
         // Nothing busy → everything is display & system.
         Some(p) if cpu_sum < 0.5 => (Some(p), 0.0),
+        Some(p) if cpu_w.is_some() => {
+            let c = cpu_w.unwrap_or(0.0).clamp(0.0, p);
+            (Some(p - c), c)
+        }
         Some(p) => {
             let base = baseline_w.unwrap_or(p * DEFAULT_BASELINE_SHARE).min(p);
             (Some(base), p - base)
@@ -174,17 +195,20 @@ mod tests {
     #[test]
     fn splits_dynamic_power_by_cpu() {
         let apps = vec![("a".to_owned(), 30.0), ("b".to_owned(), 10.0)];
-        let s = attribute(apps.clone(), Some(20.0), Some(8.0));
+        let s = attribute(apps.clone(), Some(20.0), Some(8.0), None);
         assert_eq!(s.baseline_w, Some(8.0));
         assert_eq!(s.apps[0].power_w, Some(9.0)); // 12 W × 30/40
         assert_eq!(s.apps[1].power_w, Some(3.0));
 
         // no history yet → half is baseline
-        assert_eq!(attribute(apps.clone(), Some(20.0), None).baseline_w, Some(10.0));
+        assert_eq!(attribute(apps.clone(), Some(20.0), None, None).baseline_w, Some(10.0));
         // baseline above the current draw → all of it is baseline
-        assert_eq!(attribute(apps.clone(), Some(5.0), Some(8.0)).apps[0].power_w, Some(0.0));
+        assert_eq!(attribute(apps.clone(), Some(5.0), Some(8.0), None).apps[0].power_w, Some(0.0));
+        // detailed mode: measured 4 W of CPU → apps share 4 W, the rest is baseline
+        let d = attribute(apps.clone(), Some(20.0), Some(8.0), Some(4.0));
+        assert_eq!((d.baseline_w, d.apps[0].power_w), (Some(16.0), Some(3.0)));
         // on AC → CPU only
-        let ac = attribute(apps, None, Some(8.0));
+        let ac = attribute(apps, None, Some(8.0), None);
         assert_eq!((ac.baseline_w, ac.apps[0].power_w), (None, None));
     }
 

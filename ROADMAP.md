@@ -8,7 +8,22 @@ _Last updated: 2026-11-26_
 2. **What drained it in my last cycles?** Per discharge session: how long it lasted, average W, and the top consumers.
 3. **How is the battery aging?** Capacity and health over weeks and months.
 
-## Where we are (v0.1)
+## Status
+
+| Version | State |
+|---|---|
+| v0.1 Battery reader | Done |
+| v0.2 Logger | Done |
+| v0.3 History UI | Done |
+| v0.4 What's draining | Done |
+| v0.5 Always on | Done (tray: Linux and Windows; macOS pending) |
+| v0.6 Insights | Done (detailed mode: Linux RAPL; macOS and Windows pending) |
+| v1.0 Release | Not started |
+
+Linux is tested on real hardware. The Windows and macOS code paths compile only in CI and
+haven't been run on those systems yet.
+
+## Where we started (v0.1)
 
 - Reads charge, health, cycles, capacity, power, voltage and time left on Linux, Windows and macOS.
 - Native GUI (egui) with 3 languages, plus `--cli` and `--json`.

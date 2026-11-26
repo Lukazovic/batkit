@@ -20,6 +20,27 @@ how often to sample and how long to keep history. While recording, the agent sho
 icon with the current watts and charge (Linux and Windows; on GNOME it needs the
 *AppIndicator and KStatusNotifierItem Support* extension, which Ubuntu ships by default).
 
+**Insights.** The **Insights** tab shows battery health over time and projects when it
+will reach 80 %. It lists apps that are keeping the computer awake (Linux and macOS) and
+lets you export everything to CSV or JSON. While recording, batkit sends a desktop
+notification when the battery drains more than twice as fast as usual for 2 minutes,
+or when an app blocks sleep for 30 minutes on battery.
+
+**Detailed mode (Linux).** When batkit can read the CPU's measured power (Intel/AMD
+RAPL), apps share that real number instead of an estimate. The counter is readable only
+by root by default. To allow it until the next reboot:
+
+```sh
+sudo chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj
+```
+
+To make it permanent, add a udev rule, for example in
+`/etc/udev/rules.d/99-batkit-rapl.rules`:
+
+```
+SUBSYSTEM=="powercap", ACTION=="add", RUN+="/bin/chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj"
+```
+
 The interface is available in **English (US)**, **Português (Brasil)** and **Español (España)**.
 It starts in your OS language, and you can switch it from the picker in the top-right corner (the choice is remembered).
 
@@ -33,7 +54,8 @@ batkit --lang pt-BR      # force a language: en-US, pt-BR or es-ES
 batkit --agent           # record history in the background (keep it running)
 batkit --history 10      # last 10 charge/discharge sessions
 batkit --autostart on    # start recording at login (off to disable)
-batkit --tab history     # open the window on a tab: now, history, sessions, settings
+batkit --export csv      # export the last 30 days (also json; --out DIR, --days N)
+batkit --tab history     # open the window on a tab: now, history, sessions, insights, settings
 ```
 
 History is stored in a SQLite database in your user data folder
