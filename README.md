@@ -1,0 +1,50 @@
+# batkit
+
+A Rust app that shows your battery's **cycle count, health, charge, power, voltage and time left**
+on **Linux, Windows and macOS**. It is a single executable with a native GUI
+([egui](https://github.com/emilk/egui)), plus plain-text and JSON modes.
+
+The interface is available in **English (US)**, **Português (Brasil)** and **Español (España)**.
+It starts in your OS language, and you can switch it from the picker in the top-right corner (the choice is remembered).
+
+## Usage
+
+```sh
+batkit                   # open the window
+batkit --cli             # plain text in the terminal
+batkit --json            # JSON (for scripts)
+batkit --lang pt-BR      # force a language: en-US, pt-BR or es-ES
+```
+
+## Build
+
+You need a Rust toolchain ([rustup](https://rustup.rs), asdf, etc.).
+
+```sh
+cargo run --release            # run it
+cargo build --release          # binary at target/release/batkit
+```
+
+Cross-compiling every target from a single machine needs extra setup:
+
+| From → To | How |
+|---|---|
+| Linux → Linux | `cargo build --release` |
+| Linux → Windows | `cargo install cargo-xwin && rustup target add x86_64-pc-windows-msvc && cargo xwin build --release --target x86_64-pc-windows-msvc` |
+| any → macOS | needs a Mac (or the CI below) |
+| **any → all** | **GitHub Actions**: `.github/workflows/build.yml` builds Linux, Windows and macOS (Intel and Apple Silicon) when you push a `v*` tag or run the workflow manually |
+
+### Native packages (optional)
+
+```sh
+cargo install cargo-bundle
+cargo bundle --release     # .app on macOS, .deb on Linux
+```
+
+## Where the data comes from
+
+- **Linux**: `/sys/class/power_supply/BAT*`
+- **macOS**: IOKit (`AppleSmartBattery`), corrected with `AppleRawMaxCapacity` on Apple Silicon Macs
+- **Windows**: `IOCTL_BATTERY_QUERY_INFORMATION`
+
+Estimated health = current full capacity ÷ design capacity. Fields the driver doesn't report show as "n/a".

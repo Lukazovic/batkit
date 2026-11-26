@@ -1,0 +1,33 @@
+[package]
+name = "batkit"
+version = "0.1.0"
+edition = "2021"
+description = "Shows battery cycles, health and charge on Linux, Windows and macOS"
+license = "MIT"
+
+[dependencies]
+# Battery readings on all three OSes (sysfs on Linux, IOKit on macOS, IOCTL on Windows)
+starship-battery = "0.10"
+# Native GUI (single executable, no embedded browser); "persistence" remembers the language
+eframe = { version = "0.29", features = ["persistence"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Detects the OS language on Linux, Windows and macOS
+sys-locale = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+# Only needed so --cli/--json can print to the terminal on Windows
+windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# Used by `cargo bundle` to build the macOS .app (optional)
+[package.metadata.bundle]
+name = "batkit"
+identifier = "dev.local.batkit"
+short_description = "Battery health and cycles"

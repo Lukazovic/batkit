@@ -1,0 +1,67 @@
+// On Windows (release builds), don't open a console window next to the GUI.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod battery;
+mod cli;
+mod gui;
+mod i18n;
+
+use i18n::Lang;
+use std::process::ExitCode;
+
+const HELP: &str = "\
+batkit - battery health, cycles and charge (Linux, Windows, macOS)
+
+Usage:
+    batkit                  open the window
+    batkit --cli            plain-text output in the terminal
+    batkit --json           JSON output
+    batkit --lang <code>    language: en-US, pt-BR or es-ES (default: OS language)
+    batkit --help           this help";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+
+    // --lang pt-BR  or  --lang=pt-BR
+    let lang_arg = args.iter().enumerate().find_map(|(i, a)| {
+        a.strip_prefix("--lang=")
+            .map(str::to_owned)
+            .or_else(|| (a == "--lang").then(|| args.get(i + 1).cloned()).flatten())
+    });
+    let lang = lang_arg.as_deref().and_then(Lang::from_code);
+
+    if has("--help") || has("-h") {
+        attach_console();
+        println!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
+    if has("--json") || has("--cli") {
+        attach_console();
+        return cli::run(has("--json"), lang.unwrap_or_else(Lang::detect));
+    }
+
+    match gui::run(lang) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            attach_console();
+            let t = lang.unwrap_or_else(Lang::detect).t();
+            eprintln!("{}: {e}", t.window_error);
+            eprintln!("{}", t.window_error_hint);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// On Windows the executable is a "GUI" app; to print to the terminal that
+/// launched it, we have to attach to the parent process's console.
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_console() {}
