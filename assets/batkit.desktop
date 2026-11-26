@@ -8,6 +8,6 @@ Comment[es]=Mira qué está agotando tu batería
 Exec=batkit
 Icon=batkit
 Terminal=false
-Categories=System;Monitor;Utility;
+Categories=System;Monitor;
 Keywords=battery;power;energy;health;cycles;
 StartupWMClass=batkit

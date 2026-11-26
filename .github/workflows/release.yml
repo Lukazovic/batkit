@@ -65,9 +65,14 @@ jobs:
           cp assets/batkit.desktop AppDir/batkit.desktop
           cp assets/icon-256.png AppDir/batkit.png
           ln -s usr/bin/batkit AppDir/AppRun
-          curl -fsSLo appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          # Download the tool and its runtime up front, with retries: GitHub's release
+          # downloads sometimes time out (HTTP 504) and appimagetool doesn't retry.
+          get() { curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$1" "$2"; }
+          get appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          get runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
           chmod +x appimagetool
-          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool AppDir "dist/batkit-$VERSION-x86_64.AppImage"
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool --runtime-file runtime-x86_64 \
+            AppDir "dist/batkit-$VERSION-x86_64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-linux
