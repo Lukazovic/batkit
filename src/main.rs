@@ -21,6 +21,7 @@ Usage:
     batkit --json           JSON output
     batkit --agent          record history in the background (keep it running)
     batkit --history [N]    last N charge/discharge sessions (default 20)
+    batkit --tab <name>     open the window on a tab: now, history, sessions
     batkit --lang <code>    language: en-US, pt-BR or es-ES (default: OS language)
     batkit --help           this help";
 
@@ -58,7 +59,12 @@ fn main() -> ExitCode {
         return cli::run(has("--json"), lang.unwrap_or_else(Lang::detect));
     }
 
-    match gui::run(lang) {
+    let tab = args
+        .iter()
+        .position(|a| a == "--tab")
+        .and_then(|i| args.get(i + 1))
+        .map(String::as_str);
+    match gui::run(lang, tab) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             attach_console();

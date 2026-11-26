@@ -1,0 +1,221 @@
+//! Desktop window: tabs for the live view, history and sessions.
+
+mod history;
+mod now;
+mod sessions;
+mod widgets;
+
+use crate::agent;
+use crate::battery::{self, BatteryInfo};
+use crate::config::Config;
+use crate::db::Db;
+use crate::i18n::Lang;
+use eframe::egui::{self, Align, Layout, Margin, RichText, ViewportCommand};
+use std::time::{Duration, Instant};
+use widgets::*;
+
+const REFRESH_EVERY: Duration = Duration::from_secs(3);
+const AGENT_CHECK_EVERY: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Now,
+    History,
+    Sessions,
+}
+
+impl Tab {
+    fn parse(s: &str) -> Option<Tab> {
+        match s {
+            "now" => Some(Tab::Now),
+            "history" => Some(Tab::History),
+            "sessions" => Some(Tab::Sessions),
+            _ => None,
+        }
+    }
+}
+
+/// `forced_lang` comes from `--lang`; otherwise the saved choice or the OS language is used.
+pub fn run(forced_lang: Option<Lang>, tab: Option<&str>) -> eframe::Result<()> {
+    let tab = tab.and_then(Tab::parse).unwrap_or(Tab::Now);
+    let title = forced_lang.unwrap_or_else(Lang::detect).t().app_title;
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(title)
+            .with_inner_size([560.0, 780.0])
+            .with_min_inner_size([420.0, 480.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "batkit",
+        options,
+        Box::new(move |cc| Ok(Box::new(App::new(cc, forced_lang, tab)))),
+    )
+}
+
+struct App {
+    cfg: Config,
+    lang: Lang,
+    tab: Tab,
+    data: Result<Vec<BatteryInfo>, String>,
+    last_refresh: Instant,
+    copied_at: Option<Instant>,
+    db: Result<Db, String>,
+    agent_running: bool,
+    agent_checked: Instant,
+    agent_error: Option<String>,
+    history: history::HistoryTab,
+    sessions: sessions::SessionsTab,
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext<'_>, forced_lang: Option<Lang>, tab: Tab) -> Self {
+        apply_style(&cc.egui_ctx);
+        let cfg = Config::load();
+        let lang = forced_lang.unwrap_or_else(|| cfg.lang());
+        cc.egui_ctx
+            .send_viewport_cmd(ViewportCommand::Title(lang.t().app_title.into()));
+        Self {
+            cfg,
+            lang,
+            tab,
+            data: battery::read_all(),
+            last_refresh: Instant::now(),
+            copied_at: None,
+            db: Db::open().map_err(|e| e.to_string()),
+            agent_running: agent::is_running(),
+            agent_checked: Instant::now(),
+            agent_error: None,
+            history: Default::default(),
+            sessions: Default::default(),
+        }
+    }
+
+    fn refresh(&mut self) {
+        self.data = battery::read_all();
+        self.last_refresh = Instant::now();
+    }
+
+    fn set_lang(&mut self, ctx: &egui::Context, lang: Lang) {
+        self.lang = lang;
+        self.cfg.lang = Some(lang);
+        let _ = self.cfg.save();
+        ctx.send_viewport_cmd(ViewportCommand::Title(lang.t().app_title.into()));
+    }
+
+    fn start_agent(&mut self) {
+        match agent::spawn_detached() {
+            Ok(()) => {
+                self.agent_error = None;
+                self.agent_running = true;
+                self.history.invalidate();
+                self.sessions.invalidate();
+            }
+            Err(e) => self.agent_error = Some(e.to_string()),
+        }
+        self.agent_checked = Instant::now();
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.last_refresh.elapsed() >= REFRESH_EVERY {
+            self.refresh();
+        }
+        if self.agent_checked.elapsed() >= AGENT_CHECK_EVERY {
+            self.agent_running = agent::is_running();
+            self.agent_checked = Instant::now();
+        }
+        ctx.request_repaint_after(Duration::from_secs(1));
+
+        let panel = egui::Frame::none().fill(BG).inner_margin(Margin::same(20.0));
+        egui::CentralPanel::default().frame(panel).show(ctx, |ui| {
+            self.header(ui);
+            ui.add_space(12.0);
+
+            let t = self.lang.t();
+            if self.tab != Tab::Now && !self.agent_running {
+                if banner(ui, AMBER, t.recording_off, Some(t.start_recording)) {
+                    self.start_agent();
+                }
+                ui.add_space(8.0);
+            }
+            if let Some(e) = &self.agent_error {
+                banner(ui, RED, &format!("{}: {e}", t.start_recording), None);
+                ui.add_space(8.0);
+            }
+
+            let lang = self.lang;
+            let db = self.db.as_ref().ok();
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| match self.tab {
+                    Tab::Now => {
+                        now::show(ui, &self.data, lang);
+                        ui.label(RichText::new(t.health_note).size(11.5).color(WEAK));
+                    }
+                    Tab::History => self.history.show(ui, db, lang),
+                    Tab::Sessions => self.sessions.show(ui, db, lang),
+                });
+        });
+    }
+}
+
+impl App {
+    fn header(&mut self, ui: &mut egui::Ui) {
+        let t = self.lang.t();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t.app_title).size(26.0).strong());
+            let status = if self.agent_running {
+                (GREEN, t.recording_on)
+            } else {
+                (WEAK, t.recording_paused)
+            };
+            ui.add_space(4.0);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+            ui.painter().circle_filled(r.center(), 4.0, status.0);
+            ui.label(RichText::new(status.1).size(12.5).color(WEAK));
+
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let mut lang = self.lang;
+                egui::ComboBox::from_id_salt("lang")
+                    .selected_text(format!("🌐 {}", lang.native_name()))
+                    .show_ui(ui, |ui| {
+                        for l in Lang::ALL {
+                            ui.selectable_value(&mut lang, l, l.native_name());
+                        }
+                    });
+                if lang != self.lang {
+                    self.set_lang(ui.ctx(), lang);
+                }
+            });
+        });
+        ui.add_space(6.0);
+
+        ui.horizontal(|ui| {
+            segmented(
+                ui,
+                &mut self.tab,
+                &[(Tab::Now, t.tab_now), (Tab::History, t.tab_history), (Tab::Sessions, t.tab_sessions)],
+            );
+            if self.tab == Tab::Now {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button(t.refresh).clicked() {
+                        self.refresh();
+                    }
+                    let copied = self
+                        .copied_at
+                        .is_some_and(|at| at.elapsed() < Duration::from_secs(2));
+                    if ui.button(if copied { t.copied } else { t.copy_json }).clicked() {
+                        if let Ok(list) = &self.data {
+                            if let Ok(json) = serde_json::to_string_pretty(list) {
+                                ui.ctx().output_mut(|o| o.copied_text = json);
+                                self.copied_at = Some(Instant::now());
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+}

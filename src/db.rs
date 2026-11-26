@@ -324,10 +324,6 @@ impl Db {
         tx.execute("DELETE FROM samples_1m WHERE ts < ?1", [keep_cut])?;
         tx.commit()
     }
-
-    pub fn conn(&self) -> &Connection {
-        &self.conn
-    }
 }
 
 const SESSION_COLS: &str = "SELECT id, kind, start_ts, end_ts, start_charge, end_charge,

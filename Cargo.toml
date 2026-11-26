@@ -10,6 +10,8 @@ license = "MIT"
 starship-battery = "0.10"
 # Native GUI (single executable, no embedded browser); "persistence" remembers the language
 eframe = { version = "0.29", features = ["persistence"] }
+# Charts
+egui_plot = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Detects the OS language on Linux, Windows and macOS

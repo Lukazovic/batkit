@@ -4,6 +4,10 @@ A Rust app that shows your battery's **cycle count, health, charge, power, volta
 on **Linux, Windows and macOS**. It is a single executable with a native GUI
 ([egui](https://github.com/emilk/egui)), plus plain-text and JSON modes.
 
+The window has three tabs: **Now** (live battery status), **History** (power and charge
+charts for 24 h, 7 or 30 days) and **Sessions** (every charge/discharge with Wh, average W
+and %/h). History is collected by a small background agent that the window can start for you.
+
 The interface is available in **English (US)**, **Português (Brasil)** and **Español (España)**.
 It starts in your OS language, and you can switch it from the picker in the top-right corner (the choice is remembered).
 
@@ -16,6 +20,7 @@ batkit --json            # JSON (for scripts)
 batkit --lang pt-BR      # force a language: en-US, pt-BR or es-ES
 batkit --agent           # record history in the background (keep it running)
 batkit --history 10      # last 10 charge/discharge sessions
+batkit --tab history     # open the window on a tab: now, history, sessions
 ```
 
 History is stored in a SQLite database in your user data folder

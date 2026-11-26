@@ -86,6 +86,31 @@ impl Lang {
             .unwrap_or_else(|| self.t().na.to_owned())
     }
 
+    /// Day and month in the language's order: "11/26" (en-US) or "26/11".
+    pub fn day_month(self, ts: i64) -> String {
+        let fmt = if self == Lang::EnUs { "%m/%d" } else { "%d/%m" };
+        chrono::DateTime::from_timestamp(ts, 0)
+            .map(|d| d.with_timezone(&chrono::Local).format(fmt).to_string())
+            .unwrap_or_default()
+    }
+
+    /// "Today 14:05", "Yesterday 09:30" or the full date.
+    pub fn relative_datetime(self, ts: i64) -> String {
+        use chrono::{Duration, Local};
+        let Some(d) = chrono::DateTime::from_timestamp(ts, 0).map(|d| d.with_timezone(&Local)) else {
+            return self.t().na.to_owned();
+        };
+        let today = Local::now().date_naive();
+        let time = d.format("%H:%M");
+        if d.date_naive() == today {
+            format!("{} {time}", self.t().today)
+        } else if d.date_naive() == today - Duration::days(1) {
+            format!("{} {time}", self.t().yesterday)
+        } else {
+            format!("{} {time}", self.day_month(ts))
+        }
+    }
+
     /// Local time of day, e.g. "14:05".
     pub fn clock(self, ts: i64) -> String {
         chrono::DateTime::from_timestamp(ts, 0)
@@ -107,7 +132,6 @@ impl Lang {
 /// Every piece of text in the UI/CLI. `{}` marks where a value goes.
 pub struct Texts {
     pub app_title: &'static str,
-    pub subtitle: &'static str, // "{os} · refreshes every {n}s"
     pub refresh: &'static str,
     pub copy_json: &'static str,
     pub copied: &'static str,
@@ -160,11 +184,29 @@ pub struct Texts {
     pub kind_discharge: &'static str,
     pub kind_charge: &'static str,
     pub ongoing: &'static str,
+    pub tab_now: &'static str,
+    pub tab_history: &'static str,
+    pub tab_sessions: &'static str,
+    pub range_24h: &'static str,
+    pub range_7d: &'static str,
+    pub range_30d: &'static str,
+    pub charge_chart: &'static str,
+    pub on_battery_time: &'static str,
+    pub energy_used: &'static str,
+    pub avg_power: &'static str,
+    pub peak_power: &'static str,
+    pub average_short: &'static str,
+    pub no_history: &'static str,
+    pub recording_off: &'static str,
+    pub start_recording: &'static str,
+    pub recording_on: &'static str,
+    pub recording_paused: &'static str,
+    pub today: &'static str,
+    pub yesterday: &'static str,
 }
 
 pub static EN_US: Texts = Texts {
     app_title: "batkit",
-    subtitle: "{os} · refreshes every {n}s",
     refresh: "⟳ Refresh",
     copy_json: "Copy JSON",
     copied: "✔ Copied",
@@ -218,11 +260,29 @@ pub static EN_US: Texts = Texts {
     kind_discharge: "On battery",
     kind_charge: "Charging",
     ongoing: "ongoing",
+    tab_now: "Now",
+    tab_history: "History",
+    tab_sessions: "Sessions",
+    range_24h: "24 h",
+    range_7d: "7 days",
+    range_30d: "30 days",
+    charge_chart: "Charge",
+    on_battery_time: "On battery",
+    energy_used: "Energy used",
+    avg_power: "Average",
+    peak_power: "Peak",
+    average_short: "avg",
+    no_history: "No history in this period yet.",
+    recording_off: "History recording is off, so nothing is being collected.",
+    start_recording: "Start recording",
+    recording_on: "Recording",
+    recording_paused: "Not recording",
+    today: "Today",
+    yesterday: "Yesterday",
 };
 
 pub static PT_BR: Texts = Texts {
     app_title: "batkit",
-    subtitle: "{os} · atualiza a cada {n}s",
     refresh: "⟳ Atualizar",
     copy_json: "Copiar JSON",
     copied: "✔ Copiado",
@@ -276,11 +336,29 @@ pub static PT_BR: Texts = Texts {
     kind_discharge: "Na bateria",
     kind_charge: "Carregando",
     ongoing: "em andamento",
+    tab_now: "Agora",
+    tab_history: "Histórico",
+    tab_sessions: "Sessões",
+    range_24h: "24 h",
+    range_7d: "7 dias",
+    range_30d: "30 dias",
+    charge_chart: "Carga",
+    on_battery_time: "Na bateria",
+    energy_used: "Energia gasta",
+    avg_power: "Média",
+    peak_power: "Pico",
+    average_short: "média",
+    no_history: "Ainda não há histórico neste período.",
+    recording_off: "A gravação do histórico está desligada; nada está sendo coletado.",
+    start_recording: "Começar a gravar",
+    recording_on: "Gravando",
+    recording_paused: "Sem gravar",
+    today: "Hoje",
+    yesterday: "Ontem",
 };
 
 pub static ES_ES: Texts = Texts {
     app_title: "batkit",
-    subtitle: "{os} · se actualiza cada {n} s",
     refresh: "⟳ Actualizar",
     copy_json: "Copiar JSON",
     copied: "✔ Copiado",
@@ -334,4 +412,23 @@ pub static ES_ES: Texts = Texts {
     kind_discharge: "Con batería",
     kind_charge: "Cargando",
     ongoing: "en curso",
+    tab_now: "Ahora",
+    tab_history: "Historial",
+    tab_sessions: "Sesiones",
+    range_24h: "24 h",
+    range_7d: "7 días",
+    range_30d: "30 días",
+    charge_chart: "Carga",
+    on_battery_time: "Con batería",
+    energy_used: "Energía usada",
+    avg_power: "Media",
+    peak_power: "Pico",
+    average_short: "media",
+    no_history: "Aún no hay historial en este periodo.",
+    recording_off: "La grabación del historial está desactivada; no se está recogiendo nada.",
+    start_recording: "Empezar a grabar",
+    recording_on: "Grabando",
+    recording_paused: "Sin grabar",
+    today: "Hoy",
+    yesterday: "Ayer",
 };

@@ -35,6 +35,29 @@ pub fn is_running() -> bool {
     try_lock().is_none()
 }
 
+/// Starts `batkit --agent` as a separate process that outlives the window.
+pub fn spawn_detached() -> std::io::Result<()> {
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new(std::env::current_exe()?);
+    cmd.arg("--agent")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0); // don't die with the terminal that opened the window
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+    cmd.spawn().map(|_| ())
+}
+
 pub fn now_ts() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -133,10 +156,6 @@ impl Recorder {
             pending: None,
             last_maintain: None,
         })
-    }
-
-    pub fn db(&self) -> &Db {
-        &self.db
     }
 
     pub fn record(&mut self, sample: &Sample, list: &[BatteryInfo], cfg: &Config) -> crate::db::Result<()> {
