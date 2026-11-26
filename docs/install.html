@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install batkit</title>
+  <meta name="description" content="How to install batkit on Windows, macOS and Linux, and how to open it the first time.">
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav aria-label="Site">
+  <a class="brand" href="./"><img src="favicon.png" alt="">batkit</a>
+  <div class="links">
+    <a href="install.html" aria-current="page">How to install</a>
+    <a href="https://github.com/Lukazovic/batkit/releases/latest">Download</a>
+    <a href="https://github.com/Lukazovic/batkit">GitHub</a>
+  </div>
+</nav>
+<main class="guide">
+  <h1>How to install batkit</h1>
+  <p class="lead">Takes about a minute. Pick your system below.</p>
+
+  <div class="callout" role="note">
+    <p><b>Your computer will warn you the first time you open batkit. That's expected.</b></p>
+    <p>batkit isn't code-signed yet, because signing certificates cost money every year.
+      Windows and macOS show a warning for any app that isn't signed. The steps below show how to
+      open it anyway. batkit is <a href="https://github.com/Lukazovic/batkit">open source</a>, and
+      you can <a href="#verify">check that your download wasn't changed</a>.</p>
+  </div>
+
+  <div class="tabs" aria-label="Jump to your system">
+    <a href="#windows" data-os="windows">Windows</a>
+    <a href="#macos" data-os="macos">macOS</a>
+    <a href="#linux" data-os="linux">Linux</a>
+  </div>
+
+  <!-- ===================================================== Windows -->
+  <section class="os" id="windows" data-os="windows">
+    <h2>Windows <span class="badge" hidden>Your system</span></h2>
+    <p class="muted">Windows 10 or 11, 64-bit.</p>
+
+    <h3>1. Download</h3>
+    <p>From the <a href="https://github.com/Lukazovic/batkit/releases/latest">latest release</a>, download
+      <code>batkit-…-windows-setup.exe</code>.</p>
+
+    <h3>2. Run the installer</h3>
+    <ol>
+      <li>Open the file you downloaded.</li>
+      <li>If you see <b>“Windows protected your PC”</b>, click <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li>Follow the installer. It installs for your user only and doesn't need an administrator password.</li>
+    </ol>
+    <p class="muted">Prefer not to install? Download <code>batkit-…-windows-x86_64.zip</code>, unzip it and
+      open <code>batkit.exe</code>. You'll see the same warning the first time.</p>
+
+    <h3>Uninstall</h3>
+    <p><b>Settings → Apps → Installed apps → batkit → Uninstall.</b> This also stops the background
+      recorder and removes it from startup. Your history stays in <code>%LOCALAPPDATA%\batkit</code>;
+      delete that folder too if you want it gone.</p>
+  </section>
+
+  <!-- ===================================================== macOS -->
+  <section class="os" id="macos" data-os="macos">
+    <h2>macOS <span class="badge" hidden>Your system</span></h2>
+    <p class="muted">Apple Silicon (M1 and later) and Intel Macs.</p>
+
+    <h3>1. Download and install</h3>
+    <ol>
+      <li>From the <a href="https://github.com/Lukazovic/batkit/releases/latest">latest release</a>, download
+        <code>batkit-…-macos-universal.dmg</code>.</li>
+      <li>Open it and drag <b>batkit</b> into the <b>Applications</b> folder.</li>
+    </ol>
+
+    <h3>2. Open it the first time</h3>
+    <p>Open batkit from Applications. macOS will say it <b>can't check batkit for malicious software</b>.
+      Close that message, then:</p>
+    <p><b>macOS 15 Sequoia and newer</b></p>
+    <ol>
+      <li>Open <b>System Settings → Privacy &amp; Security</b>.</li>
+      <li>Scroll down to <b>“batkit was blocked…”</b> and click <b>Open Anyway</b>.</li>
+      <li>Confirm with your password or Touch ID, then click <b>Open</b>.</li>
+    </ol>
+    <p><b>macOS 14 Sonoma and older</b></p>
+    <ol>
+      <li>In Finder, go to Applications and <b>right-click</b> (or <kbd>Control</kbd>-click) batkit.</li>
+      <li>Choose <b>Open</b>, then click <b>Open</b> again.</li>
+    </ol>
+    <p>You only do this once. After that batkit opens normally.</p>
+
+    <h3>If macOS says batkit “is damaged”</h3>
+    <p>It isn't. macOS says this about some downloaded apps that aren't signed. Open
+      <b>Terminal</b> (Applications → Utilities) and run:</p>
+    <pre><code>xattr -dr com.apple.quarantine /Applications/batkit.app</code></pre>
+    <p>Then open batkit again.</p>
+
+    <h3>Uninstall</h3>
+    <ol>
+      <li>In batkit, open <b>Settings</b>, turn off <b>Start recording when I log in</b> and click <b>Stop recording</b>.</li>
+      <li>Drag batkit from Applications to the Trash.</li>
+      <li>To delete your history too, remove <code>~/Library/Application Support/batkit</code>.</li>
+    </ol>
+    <p class="muted">The tray icon isn't available on macOS yet.</p>
+  </section>
+
+  <!-- ===================================================== Linux -->
+  <section class="os" id="linux" data-os="linux">
+    <h2>Linux <span class="badge" hidden>Your system</span></h2>
+    <p class="muted">64-bit (x86_64). Linux doesn't show a signing warning.</p>
+
+    <h3>Ubuntu, Debian, Linux Mint, Pop!_OS</h3>
+    <p>Download <code>batkit_…_amd64.deb</code> from the
+      <a href="https://github.com/Lukazovic/batkit/releases/latest">latest release</a> and run:</p>
+    <pre><code>sudo apt install ./batkit_*_amd64.deb</code></pre>
+    <p>batkit then appears in your app menu. To uninstall: <code>sudo apt remove batkit</code>.</p>
+
+    <h3>Any other distribution (AppImage)</h3>
+    <p>Download <code>batkit-…-x86_64.AppImage</code>, make it executable and run it:</p>
+    <pre><code>chmod +x batkit-*-x86_64.AppImage
+./batkit-*-x86_64.AppImage</code></pre>
+    <p class="muted">There's also a <code>.tar.gz</code> with just the binary, the icon and a desktop file.</p>
+
+    <h3>Tray icon on GNOME</h3>
+    <p>GNOME needs the <b>AppIndicator and KStatusNotifierItem Support</b> extension to show tray icons.
+      Ubuntu ships it by default; on other distributions install it from your software center.
+      KDE Plasma shows the icon without anything extra.</p>
+
+    <p>Your history lives in <code>~/.local/share/batkit</code>.</p>
+  </section>
+
+  <!-- ===================================================== After installing -->
+  <section class="os" id="first-steps">
+    <h2>After installing</h2>
+    <ol>
+      <li><b>Start recording.</b> batkit shows your battery right away, but history, sessions and the
+        per-app numbers only build up while the recorder runs. Click <b>Start recording</b> on the
+        History tab, or in Settings.</li>
+      <li><b>Keep it recording.</b> In <b>Settings</b>, turn on <b>Start recording when I log in</b>.</li>
+      <li><b>Use your laptop on battery.</b> Per-app estimates are recorded while unplugged. After a day
+        or two the Sessions and Insights tabs get interesting.</li>
+    </ol>
+    <p class="muted">batkit doesn't collect or send your data. The only network request is a daily
+      update check against GitHub, which you can turn off in Settings.</p>
+  </section>
+
+  <!-- ===================================================== Verify -->
+  <section class="os" id="verify">
+    <h2>Check your download (optional)</h2>
+    <p>Each release has a <code>SHA256SUMS.txt</code> file. Compare its line for your file with the
+      output of:</p>
+    <p><b>Windows</b> (PowerShell)</p>
+    <pre><code>Get-FileHash .\batkit-1.0.0-windows-setup.exe -Algorithm SHA256</code></pre>
+    <p><b>macOS</b></p>
+    <pre><code>shasum -a 256 batkit-1.0.0-macos-universal.dmg</code></pre>
+    <p><b>Linux</b></p>
+    <pre><code>sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
+  </section>
+
+  <footer>
+    Something didn't work? <a href="https://github.com/Lukazovic/batkit/issues">Open an issue</a>.
+  </footer>
+</main>
+<script>
+  // Highlight the visitor's system. Works without it; this only adds a hint.
+  (function () {
+    var p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "").toLowerCase();
+    var os = p.indexOf("win") >= 0 ? "windows" : (p.indexOf("mac") >= 0 ? "macos" : (p.indexOf("linux") >= 0 ? "linux" : null));
+    if (!os) return;
+    document.querySelectorAll('[data-os="' + os + '"]').forEach(function (el) {
+      el.classList.add("detected");
+      var badge = el.querySelector(".badge");
+      if (badge) badge.hidden = false;
+    });
+  })();
+</script>
+</body>
+</html>

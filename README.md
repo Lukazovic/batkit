@@ -43,8 +43,17 @@ Download the latest version from the [Releases page](https://github.com/Lukazovi
 | Windows 10/11 | `batkit-<version>-windows-setup.exe` | Installs for your user, no admin needed |
 | Windows 10/11 | `batkit-<version>-windows-x86_64.zip` | Portable |
 
-Builds that aren't code-signed show a warning the first time you open them. On macOS,
-right-click batkit, choose **Open** and confirm. On Windows, click **More info** and then **Run anyway**.
+**Step-by-step guide for each system:
+[lukazovic.github.io/batkit/install.html](https://lukazovic.github.io/batkit/install.html).**
+
+batkit isn't code-signed yet, so Windows and macOS warn you the first time you open it:
+
+- **Windows**: on "Windows protected your PC", click **More info** → **Run anyway**.
+- **macOS 15 Sequoia and newer**: open batkit once, close the warning, then go to
+  **System Settings → Privacy & Security** and click **Open Anyway**.
+- **macOS 14 and older**: right-click batkit in Applications, choose **Open** and confirm.
+- **macOS says the app "is damaged"**: run `xattr -dr com.apple.quarantine /Applications/batkit.app` in Terminal.
+
 Each release also includes `SHA256SUMS.txt` so you can verify the files.
 
 ## Usage

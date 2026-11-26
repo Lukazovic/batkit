@@ -114,6 +114,11 @@ jobs:
           security import cert.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain
           codesign --force --deep --options runtime --timestamp -s "$APPLE_SIGNING_IDENTITY" staging/batkit.app
+      - name: Ad-hoc sign (no certificate)
+        if: env.HAS_APPLE_CERT != 'true'
+        # Without a Developer ID, an ad-hoc signature still lets macOS offer "Open Anyway"
+        # instead of reporting the app as damaged.
+        run: codesign --force --deep -s - staging/batkit.app
       - name: Disk image
         run: |
           ln -s /Applications staging/Applications
@@ -201,6 +206,7 @@ jobs:
             /^## / { if (found) exit; if (index($0, "[" v "]")) { found = 1; next } }
             found { print }
           ' CHANGELOG.md > notes.md
+          printf '\n---\n\n**How to install:** https://lukazovic.github.io/batkit/install.html\n' >> notes.md
           (cd dist && sha256sum * > SHA256SUMS.txt)
           cat notes.md
       - uses: softprops/action-gh-release@v2

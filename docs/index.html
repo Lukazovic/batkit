@@ -6,47 +6,17 @@
   <title>batkit: see what drains your battery</title>
   <meta name="description" content="Battery health, cycles, history and power per app on Linux, Windows and macOS. Free and open source.">
   <link rel="icon" href="favicon.png">
-  <style>
-    :root {
-      --bg: #0f1115; --card: #181b22; --border: #343a47; --text: #e6e8ee; --weak: #a3aab8;
-      --green: #4ade80; --blue: #38bdf8; --button-text: #0f1115;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #f3f4f6; --card: #ffffff; --border: #d1d5db; --text: #111827; --weak: #4b5563;
-        --green: #166534; --blue: #0369a1; --button-text: #ffffff;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; background: var(--bg); color: var(--text);
-      font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Ubuntu, Roboto, sans-serif;
-    }
-    main { max-width: 1040px; margin: 0 auto; padding: 48px 16px 64px; }
-    header { text-align: center; }
-    header img { width: 96px; height: 96px; }
-    h1 { font-size: 44px; margin: 8px 0 0; letter-spacing: -0.5px; }
-    .tagline { font-size: 22px; margin: 4px 0 8px; }
-    .sub { color: var(--weak); margin: 0 0 24px; }
-    .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-    .button {
-      display: inline-block; padding: 12px 20px; border-radius: 10px; font-weight: 600;
-      text-decoration: none; border: 1px solid var(--border); color: var(--text); background: var(--card);
-    }
-    .button.primary { background: var(--green); border-color: var(--green); color: var(--button-text); }
-    .button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-    .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 48px 0 8px; }
-    .shots img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); }
-    .note { text-align: center; color: var(--weak); font-size: 14px; margin: 0 0 48px; }
-    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
-    .card h2 { font-size: 18px; margin: 0 0 4px; }
-    .card p { margin: 0; color: var(--weak); }
-    footer { text-align: center; color: var(--weak); margin-top: 48px; font-size: 14px; }
-    footer a { color: var(--blue); }
-  </style>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<nav aria-label="Site">
+  <a class="brand" href="./"><img src="favicon.png" alt="">batkit</a>
+  <div class="links">
+    <a href="install.html">How to install</a>
+    <a href="https://github.com/Lukazovic/batkit/releases/latest">Download</a>
+    <a href="https://github.com/Lukazovic/batkit">GitHub</a>
+  </div>
+</nav>
 <main>
   <header>
     <img src="icon.png" alt="" width="96" height="96">
@@ -55,7 +25,7 @@
     <p class="sub">Health, cycles, history and power per app on Linux, Windows and macOS. Free and open source.</p>
     <div class="buttons">
       <a class="button primary" href="https://github.com/Lukazovic/batkit/releases/latest">Download</a>
-      <a class="button" href="https://github.com/Lukazovic/batkit">Source code</a>
+      <a class="button" href="install.html">How to install</a>
     </div>
   </header>
 
