@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-11-26_
+_Last updated: 2026-11-26 (v1.0.0)_
 
 **Goal:** turn the app from a one-shot battery reader into a lightweight background monitor. It should answer three questions:
 
@@ -18,10 +18,19 @@ _Last updated: 2026-11-26_
 | v0.4 What's draining | Done |
 | v0.5 Always on | Done (tray: Linux and Windows; macOS pending) |
 | v0.6 Insights | Done (detailed mode: Linux RAPL; macOS and Windows pending) |
-| v1.0 Release | Not started |
+| v1.0 Release | Done (signing ready, needs certificates) |
 
-Linux is tested on real hardware. The Windows and macOS code paths compile only in CI and
+Linux is tested on real hardware. The Windows and macOS code paths are built by CI but
 haven't been run on those systems yet.
+
+## After 1.0
+
+- Run and test on real Windows and macOS machines.
+- Code-signing certificates (Apple Developer ID, a Windows code-signing certificate) so installers open without warnings.
+- macOS tray icon (needs a main-thread run loop in the agent).
+- Detailed mode on macOS (`powermetrics`) and Windows (Energy Estimation Engine).
+- Sleep blockers on Windows (`powercfg /requests`, needs admin).
+- Package repositories: Homebrew cask, winget, Flathub or AUR.
 
 ## Where we started (v0.1)
 

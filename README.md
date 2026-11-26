@@ -1,98 +1,132 @@
-# batkit
+<p align="center">
+  <img src="assets/icon-128.png" width="96" alt="batkit icon">
+</p>
 
-A Rust app that shows your battery's **cycle count, health, charge, power, voltage and time left**
-on **Linux, Windows and macOS**. It is a single executable with a native GUI
-([egui](https://github.com/emilk/egui)), plus plain-text and JSON modes.
+<h1 align="center">batkit</h1>
 
-The window has three tabs: **Now** (live battery status), **History** (power and charge
-charts for 24 h, 7 or 30 days) and **Sessions** (every charge/discharge with Wh, average W
-and %/h). History is collected by a small background agent that the window can start for you.
+<p align="center"><b>See what drains your battery.</b><br>
+Battery health, cycles, history and power per app on Linux, Windows and macOS.</p>
 
-**What's draining your battery?** batkit estimates the power used by each app: the
-battery's discharge power, minus an idle baseline (display, Wi-Fi, idle chips, measured
-from your own history), split between apps by CPU time. It's an estimate, not a
-measurement: GPU, disk and radio use aren't seen per app. You get the live list on the
-**Now** tab, the top consumers of each session, of your last 5 sessions on battery, and
-of any period on the **History** tab.
+<p align="center">
+  <img src="docs/screenshots/history.png" width="45%" alt="History tab: power chart and top consumers">
+  <img src="docs/screenshots/sessions.png" width="45%" alt="Sessions tab: top consumers over the last sessions">
+</p>
 
-**Always on.** In **Settings** you can start recording at login, pause or stop it, choose
-how often to sample and how long to keep history. While recording, the agent shows a tray
-icon with the current watts and charge (Linux and Windows; on GNOME it needs the
-*AppIndicator and KStatusNotifierItem Support* extension, which Ubuntu ships by default).
+<p align="center"><sub>Screenshots use sample data.</sub></p>
 
-**Insights.** The **Insights** tab shows battery health over time and projects when it
-will reach 80 %. It lists apps that are keeping the computer awake (Linux and macOS) and
-lets you export everything to CSV or JSON. While recording, batkit sends a desktop
-notification when the battery drains more than twice as fast as usual for 2 minutes,
-or when an app blocks sleep for 30 minutes on battery.
+## Features
 
-**Detailed mode (Linux).** When batkit can read the CPU's measured power (Intel/AMD
-RAPL), apps share that real number instead of an estimate. The counter is readable only
-by root by default. To allow it until the next reboot:
+- **Now**: charge, health (current ÷ design capacity), cycles, power, voltage and time left, plus the apps using power right now.
+- **History**: power and charge charts for 24 hours, 7 days or 30 days, with time on battery, energy used, average and peak power.
+- **Sessions**: every charge and discharge with duration, Wh, average watts and %/h, and the top consumers of each one and of your last 5 sessions on battery.
+- **Insights**: health trend and when it will reach 80 %, apps keeping the computer awake, alerts for unusual drain, and export to CSV or JSON.
+- **Always on**: a small background recorder that can start at login, with a tray icon showing the current watts.
+- English (US), Português (Brasil) and Español (España); dark and light themes that follow your system; keyboard shortcuts (Ctrl+1…5) and screen reader labels.
+- A single native executable with no runtime to install. Everything stays on your computer.
 
-```sh
-sudo chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj
-```
+<p align="center">
+  <img src="docs/screenshots/now.png" width="30%" alt="Now tab">
+  <img src="docs/screenshots/insights.png" width="30%" alt="Insights tab">
+  <img src="docs/screenshots/history-light.png" width="30%" alt="History tab in the light theme">
+</p>
 
-To make it permanent, add a udev rule, for example in
-`/etc/udev/rules.d/99-batkit-rapl.rules`:
+## Install
 
-```
-SUBSYSTEM=="powercap", ACTION=="add", RUN+="/bin/chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj"
-```
+Download the latest version from the [Releases page](https://github.com/Lukazovic/batkit/releases/latest).
 
-The interface is available in **English (US)**, **Português (Brasil)** and **Español (España)**,
-in a dark or light theme that follows your system (or pick one in **Settings**). Switch tabs
-with Ctrl+1…5 (⌘1…5 on macOS); screen readers can read the charge and health meters.
-It starts in your OS language, and you can switch it from the picker in the top-right corner (the choice is remembered).
+| System | File | Notes |
+|---|---|---|
+| Ubuntu, Debian | `batkit_<version>-1_amd64.deb` | `sudo apt install ./batkit_*.deb` |
+| Any Linux | `batkit-<version>-x86_64.AppImage` | `chmod +x` and run it |
+| Any Linux | `batkit-<version>-linux-x86_64.tar.gz` | Just the binary, icon and desktop file |
+| macOS (Apple Silicon and Intel) | `batkit-<version>-macos-universal.dmg` | Drag batkit to Applications |
+| Windows 10/11 | `batkit-<version>-windows-setup.exe` | Installs for your user, no admin needed |
+| Windows 10/11 | `batkit-<version>-windows-x86_64.zip` | Portable |
+
+Builds that aren't code-signed show a warning the first time you open them. On macOS,
+right-click batkit, choose **Open** and confirm. On Windows, click **More info** and then **Run anyway**.
+Each release also includes `SHA256SUMS.txt` so you can verify the files.
 
 ## Usage
+
+Open batkit from your app menu, or run it from a terminal:
 
 ```sh
 batkit                   # open the window
 batkit --cli             # plain text in the terminal
 batkit --json            # JSON (for scripts)
-batkit --lang pt-BR      # force a language: en-US, pt-BR or es-ES
 batkit --agent           # record history in the background (keep it running)
-batkit --history 10      # last 10 charge/discharge sessions
+batkit --stop            # stop the background recorder
 batkit --autostart on    # start recording at login (off to disable)
+batkit --history 10      # last 10 charge/discharge sessions
 batkit --export csv      # export the last 30 days (also json; --out DIR, --days N)
 batkit --tab history     # open the window on a tab: now, history, sessions, insights, settings
+batkit --lang pt-BR      # force a language: en-US, pt-BR or es-ES
+batkit --check-update    # check GitHub for a newer release
 ```
 
-History is stored in a SQLite database in your user data folder
-(`~/.local/share/batkit` on Linux, `~/Library/Application Support/batkit` on macOS,
-`%LOCALAPPDATA%\batkit` on Windows).
+History only exists while the recorder is running. The window can start it for you
+(**Start recording**), and **Settings** can make it start at login.
 
-## Build
+## How the per-app numbers work
+
+No operating system reports exact watts per app, so batkit **estimates** them. It takes the
+battery's discharge power and subtracts an idle baseline. The baseline (display, Wi-Fi, idle
+chips) is measured from your own history. The rest is split between apps by their CPU time.
+GPU, disk and radio use aren't seen per app.
+
+**Detailed mode (Linux).** When batkit can read the CPU's measured power (Intel/AMD RAPL),
+apps share that real number instead. The counter is readable only by root by default. To allow it
+until the next reboot:
+
+```sh
+sudo chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj
+```
+
+To make it permanent, add a udev rule, for example in `/etc/udev/rules.d/99-batkit-rapl.rules`:
+
+```
+SUBSYSTEM=="powercap", ACTION=="add", RUN+="/bin/chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj"
+```
+
+**Tray icon on GNOME.** It needs the *AppIndicator and KStatusNotifierItem Support* extension,
+which Ubuntu ships by default. macOS has no tray icon yet.
+
+## Privacy
+
+batkit doesn't collect or send your data. History is a SQLite database on your computer:
+
+- Linux: `~/.local/share/batkit`
+- macOS: `~/Library/Application Support/batkit`
+- Windows: `%LOCALAPPDATA%\batkit`
+
+The only network request is the daily update check, which asks GitHub for the latest release.
+You can turn it off in **Settings**.
+
+## Where the data comes from
+
+- **Linux**: `/sys/class/power_supply/BAT*`, `/proc` for CPU time, RAPL for detailed mode, `systemd-inhibit` for sleep blockers.
+- **macOS**: IOKit (`AppleSmartBattery`), corrected with `AppleRawMaxCapacity` on Apple Silicon, and `pmset` for sleep blockers.
+- **Windows**: `IOCTL_BATTERY_QUERY_INFORMATION`.
+
+## Build from source
 
 You need a Rust toolchain ([rustup](https://rustup.rs), asdf, etc.).
 
 ```sh
 cargo run --release            # run it
+cargo test                     # run the tests
 cargo build --release          # binary at target/release/batkit
+cargo install cargo-deb && cargo deb   # Debian package in target/debian/
 ```
 
-Cross-compiling every target from a single machine needs extra setup:
+Set `BATKIT_DATA_DIR` to use a different data folder, for example to test without touching
+your real history.
 
-| From → To | How |
-|---|---|
-| Linux → Linux | `cargo build --release` |
-| Linux → Windows | `cargo install cargo-xwin && rustup target add x86_64-pc-windows-msvc && cargo xwin build --release --target x86_64-pc-windows-msvc` |
-| any → macOS | needs a Mac (or the CI below) |
-| **any → all** | **GitHub Actions**: `.github/workflows/build.yml` builds Linux, Windows and macOS (Intel and Apple Silicon) when you push a `v*` tag or run the workflow manually |
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a `v*` tag is pushed.
+That workflow also explains the optional code-signing secrets for macOS and Windows.
+See [ROADMAP.md](ROADMAP.md) for what's next and [CHANGELOG.md](CHANGELOG.md) for what changed.
 
-### Native packages (optional)
+## License
 
-```sh
-cargo install cargo-bundle
-cargo bundle --release     # .app on macOS, .deb on Linux
-```
-
-## Where the data comes from
-
-- **Linux**: `/sys/class/power_supply/BAT*`
-- **macOS**: IOKit (`AppleSmartBattery`), corrected with `AppleRawMaxCapacity` on Apple Silicon Macs
-- **Windows**: `IOCTL_BATTERY_QUERY_INFORMATION`
-
-Estimated health = current full capacity ÷ design capacity. Fields the driver doesn't report show as "n/a".
+[MIT](LICENSE) © 2026 Lucas Vieira
