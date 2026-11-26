@@ -7,7 +7,7 @@ use crate::export::{self, Format};
 use crate::i18n::Lang;
 use crate::insights::{self, Blocker, Projection, RaplStatus};
 use eframe::egui::{self, RichText};
-use egui_plot::{HLine, Line, LineStyle, Plot, PlotPoints};
+use egui_plot::{GridInput, GridMark, HLine, Line, LineStyle, Plot, PlotPoints};
 use std::time::{Duration, Instant};
 
 const RELOAD_EVERY: Duration = Duration::from_secs(60);
@@ -167,6 +167,22 @@ fn day_x(day: &str) -> Option<f64> {
     Some(d.and_hms_opt(12, 0, 0)?.and_utc().timestamp() as f64 / 86_400.0)
 }
 
+/// Grid marks every 1, 2, 7, 14 or 30 days, so the date labels never crowd.
+fn day_spacer(input: GridInput) -> Vec<GridMark> {
+    let (lo, hi) = input.bounds;
+    let step = [1.0, 2.0, 7.0, 14.0, 30.0, 60.0, 90.0]
+        .into_iter()
+        .find(|s| (hi - lo) / s <= 6.0)
+        .unwrap_or(180.0);
+    let mut marks = Vec::new();
+    let mut v = (lo / step).ceil() * step;
+    while v <= hi {
+        marks.push(GridMark { value: v, step_size: step });
+        v += step;
+    }
+    marks
+}
+
 fn health_plot(ui: &mut egui::Ui, rows: &[HealthRow], lang: Lang) {
     let pts: Vec<[f64; 2]> = rows
         .iter()
@@ -183,6 +199,7 @@ fn health_plot(ui: &mut egui::Ui, rows: &[HealthRow], lang: Lang) {
         .include_y(lo - 2.0)
         .include_y(100.0)
         .y_axis_min_width(44.0)
+        .x_grid_spacer(day_spacer)
         .y_axis_formatter(|m, _| format!("{} %", m.value))
         .x_axis_formatter(move |m, _| lang.day_month((m.value * 86_400.0) as i64))
         .label_formatter(move |_, p| {

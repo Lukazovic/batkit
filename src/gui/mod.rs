@@ -59,8 +59,12 @@ impl Tab {
 pub fn run(forced_lang: Option<Lang>, tab: Option<&str>) -> eframe::Result<()> {
     let tab = tab.and_then(Tab::parse).unwrap_or(Tab::Now);
     let title = forced_lang.unwrap_or_else(Lang::detect).t().app_title;
+    let mut viewport = egui::ViewportBuilder::default().with_app_id("batkit");
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../../assets/icon-256.png")) {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+        viewport: viewport
             .with_title(title)
             .with_inner_size([560.0, 780.0])
             .with_min_inner_size([420.0, 480.0]),
@@ -94,6 +98,8 @@ struct App {
     sessions: sessions::SessionsTab,
     insights: insights::InsightsTab,
     settings: settings::SettingsTab,
+    updates: crate::updates::UpdateState,
+    update_dismissed: bool,
 }
 
 impl App {
@@ -124,7 +130,12 @@ impl App {
             sessions: Default::default(),
             insights: Default::default(),
             settings: Default::default(),
+            updates: Default::default(),
+            update_dismissed: false,
         };
+        if app.cfg.update_check && crate::updates::due() {
+            app.updates.start();
+        }
         app.refresh();
         // CPU use needs two readings: take the second one after 1 s instead of 3 s.
         app.last_refresh = Instant::now()
@@ -204,6 +215,7 @@ impl eframe::App for App {
         if self.agent_checked.elapsed() >= AGENT_CHECK_EVERY {
             self.check_agent();
         }
+        self.updates.poll();
         ctx.request_repaint_after(Duration::from_secs(1));
 
         let panel = egui::Frame::none().fill(pal().bg).inner_margin(Margin::same(SP_L));
@@ -212,6 +224,13 @@ impl eframe::App for App {
             ui.add_space(SP_M);
 
             let t = self.lang.t();
+            if let Some(r) = self.updates.available().filter(|_| !self.update_dismissed).cloned() {
+                if banner(ui, pal().blue, &t.update_available.replace("{v}", &r.version), Some(t.download)) {
+                    crate::updates::open_external(&r.url);
+                    self.update_dismissed = true;
+                }
+                ui.add_space(SP_S);
+            }
             if matches!(self.tab, Tab::History | Tab::Sessions) && !self.agent_running {
                 if banner(ui, pal().amber, t.recording_off, Some(t.start_recording)) {
                     self.start_agent();
@@ -239,7 +258,14 @@ impl eframe::App for App {
                     Tab::Sessions => self.sessions.show(ui, db, lang),
                     Tab::Insights => self.insights.show(ui, db, &mut self.cfg, lang),
                     Tab::Settings => {
-                        action = self.settings.show(ui, &mut self.cfg, self.agent_running, self.agent_paused, lang);
+                        action = self.settings.show(
+                            ui,
+                            &mut self.cfg,
+                            self.agent_running,
+                            self.agent_paused,
+                            &mut self.updates,
+                            lang,
+                        );
                         apply_theme(ui.ctx(), self.cfg.theme);
                     }
                 });

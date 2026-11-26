@@ -1,9 +1,15 @@
 [package]
 name = "batkit"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
-description = "Shows battery cycles, health and charge on Linux, Windows and macOS"
+description = "See what drains your battery: health, history and power per app"
 license = "MIT"
+authors = ["Lucas Vieira"]
+repository = "https://github.com/Lukazovic/batkit"
+homepage = "https://lukazovic.github.io/batkit"
+readme = "README.md"
+keywords = ["battery", "power", "monitor", "desktop", "egui"]
+categories = ["command-line-utilities", "visualization"]
 
 [dependencies]
 # Battery readings on all three OSes (sysfs on Linux, IOKit on macOS, IOCTL on Windows)
@@ -25,6 +31,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
 auto-launch = "0.6.0"
 notify-rust = "4.19.0"
+ureq = "3.5.2"
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = "0.27.0"
@@ -42,7 +49,32 @@ strip = true
 panic = "abort"
 
 # Used by `cargo bundle` to build the macOS .app (optional)
+[build-dependencies]
+# Embeds the icon and version info in the Windows .exe (does nothing on other targets)
+winresource = "0.1"
+
+# `cargo bundle` → macOS .app
 [package.metadata.bundle]
 name = "batkit"
-identifier = "dev.local.batkit"
-short_description = "Battery health and cycles"
+identifier = "io.github.lukazovic.batkit"
+icon = ["assets/icon-32.png", "assets/icon-128.png", "assets/icon-256.png", "assets/icon-512.png"]
+category = "public.app-category.utilities"
+short_description = "See what drains your battery"
+long_description = "Battery health, cycles, history and estimated power per app."
+copyright = "Copyright (c) 2026 Lucas Vieira"
+
+# `cargo deb` → Debian/Ubuntu package
+[package.metadata.deb]
+section = "utils"
+priority = "optional"
+extended-description = "Battery health, cycles, charge history and estimated power per app, with a desktop window, a background recorder and a tray icon."
+assets = [
+    ["target/release/batkit", "usr/bin/", "755"],
+    ["assets/batkit.desktop", "usr/share/applications/", "644"],
+    ["assets/icon.svg", "usr/share/icons/hicolor/scalable/apps/batkit.svg", "644"],
+    ["assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/batkit.png", "644"],
+    ["assets/icon-128.png", "usr/share/icons/hicolor/128x128/apps/batkit.png", "644"],
+    ["assets/icon-64.png", "usr/share/icons/hicolor/64x64/apps/batkit.png", "644"],
+    ["assets/icon-32.png", "usr/share/icons/hicolor/32x32/apps/batkit.png", "644"],
+    ["README.md", "usr/share/doc/batkit/README.md", "644"],
+]

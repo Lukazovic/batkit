@@ -26,7 +26,15 @@ impl Default for SettingsTab {
 }
 
 impl SettingsTab {
-    pub fn show(&mut self, ui: &mut egui::Ui, cfg: &mut Config, running: bool, paused: bool, lang: Lang) -> Option<Action> {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        cfg: &mut Config,
+        running: bool,
+        paused: bool,
+        updates: &mut crate::updates::UpdateState,
+        lang: Lang,
+    ) -> Option<Action> {
         let t = lang.t();
         let mut action = None;
         let autostart = *self.autostart.get_or_insert_with(crate::autostart::is_enabled);
@@ -126,23 +134,49 @@ impl SettingsTab {
                 let dir = config::data_dir();
                 ui.add(egui::Label::new(RichText::new(dir.display().to_string()).monospace().size(SMALL)).truncate());
                 if ui.button(t.open_folder).clicked() {
-                    open_folder(&dir);
+                    let _ = std::fs::create_dir_all(&dir);
+                    crate::updates::open_external(&dir);
+                }
+            });
+        });
+        ui.add_space(SP_M);
+
+        card(ui, |ui| {
+            section_title(ui, t.updates_title);
+            ui.add_space(SP_XS);
+            ui.label(
+                RichText::new(format!("{} {}", t.version_label, crate::updates::VERSION))
+                    .color(pal().weak),
+            );
+            if ui.checkbox(&mut cfg.update_check, t.update_check_label).changed() {
+                let _ = cfg.save();
+            }
+            ui.add(egui::Label::new(RichText::new(t.update_note).size(SMALL).color(pal().weak)).wrap());
+            ui.horizontal(|ui| {
+                if ui.add_enabled(!updates.checking(), egui::Button::new(t.check_now)).clicked() {
+                    updates.start();
+                }
+                use crate::updates::Check;
+                match (&updates.result, updates.checking()) {
+                    (_, true) => {
+                        ui.label(RichText::new(t.checking).color(pal().weak));
+                    }
+                    (Some(Ok(Check::UpToDate)), _) => {
+                        ui.label(RichText::new(t.up_to_date).color(pal().green));
+                    }
+                    (Some(Ok(Check::Available(r))), _) => {
+                        ui.label(RichText::new(t.update_available.replace("{v}", &r.version)).color(pal().blue));
+                        if ui.button(t.download).clicked() {
+                            crate::updates::open_external(&r.url);
+                        }
+                    }
+                    (Some(Err(e)), _) => {
+                        ui.label(RichText::new(format!("{}: {e}", t.update_error)).color(pal().red));
+                    }
+                    (None, false) => {}
                 }
             });
         });
         action
     }
-}
-
-fn open_folder(dir: &std::path::Path) {
-    let _ = std::fs::create_dir_all(dir);
-    #[cfg(target_os = "linux")]
-    let cmd = "xdg-open";
-    #[cfg(target_os = "macos")]
-    let cmd = "open";
-    #[cfg(windows)]
-    let cmd = "explorer";
-    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-    let cmd = "xdg-open";
-    let _ = std::process::Command::new(cmd).arg(dir).spawn();
 }

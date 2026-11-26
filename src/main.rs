@@ -12,6 +12,7 @@ mod gui;
 mod i18n;
 mod insights;
 mod tray;
+mod updates;
 mod usage;
 
 use i18n::Lang;
@@ -25,11 +26,14 @@ Usage:
     batkit --cli            plain-text output in the terminal
     batkit --json           JSON output
     batkit --agent          record history in the background (keep it running)
+    batkit --stop           stop the background recorder
     batkit --autostart on   start recording at login (off to disable, no value to check)
     batkit --history [N]    last N charge/discharge sessions (default 20)
     batkit --export csv     export history (also json; --out DIR, --days N, default 30)
     batkit --tab <name>     open the window on a tab: now, history, sessions, insights, settings
     batkit --lang <code>    language: en-US, pt-BR or es-ES (default: OS language)
+    batkit --check-update   check GitHub for a newer release
+    batkit --version        print the version
     batkit --help           this help";
 
 fn main() -> ExitCode {
@@ -47,6 +51,28 @@ fn main() -> ExitCode {
         .and_then(Lang::from_code)
         .or(config::Config::load().lang);
 
+    if has("--version") || has("-V") {
+        attach_console();
+        println!("batkit {}", updates::VERSION);
+        return ExitCode::SUCCESS;
+    }
+    if has("--check-update") {
+        attach_console();
+        return match updates::check() {
+            Ok(updates::Check::Available(r)) => {
+                println!("batkit {} is available: {}", r.version, r.url);
+                ExitCode::SUCCESS
+            }
+            Ok(updates::Check::UpToDate) => {
+                println!("batkit {} is up to date.", updates::VERSION);
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if has("--help") || has("-h") {
         attach_console();
         println!("{HELP}");
@@ -94,6 +120,23 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if has("--stop") {
+        attach_console();
+        if agent::is_running() {
+            if let Err(e) = agent::request_stop() {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+            // the agent checks for the stop request every second
+            for _ in 0..30 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                if !agent::is_running() {
+                    break;
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
     }
     if has("--agent") {
         attach_console();

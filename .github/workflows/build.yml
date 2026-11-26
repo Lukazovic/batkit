@@ -1,36 +1,29 @@
-name: build
+name: ci
 
+# Tests and builds on every push and pull request, on all three systems.
 on:
   push:
-    tags: ["v*"]
+    branches: ["**"]
+  pull_request:
   workflow_dispatch:
 
 jobs:
-  build:
+  test:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            bin: batkit
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            bin: batkit.exe
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            bin: batkit
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            bin: batkit
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      - run: cargo build --release --target ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release
+      - run: cargo build --release
       - uses: actions/upload-artifact@v4
         with:
-          name: batkit-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/${{ matrix.bin }}
+          name: batkit-${{ matrix.os }}
+          path: |
+            target/release/batkit
+            target/release/batkit.exe
+          if-no-files-found: ignore

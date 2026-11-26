@@ -32,6 +32,8 @@ pub struct Config {
     /// Use measured CPU power (RAPL on Linux) when the OS lets batkit read it.
     pub detailed: bool,
     pub theme: ThemeChoice,
+    /// Ask GitHub once a day whether a newer release exists (window only).
+    pub update_check: bool,
 }
 
 impl Default for Config {
@@ -45,6 +47,7 @@ impl Default for Config {
             alerts: true,
             detailed: true,
             theme: ThemeChoice::System,
+            update_check: true,
         }
     }
 }
@@ -76,7 +79,11 @@ impl Config {
     }
 }
 
+/// Where history lives. `BATKIT_DATA_DIR` overrides it (handy for tests and demos).
 pub fn data_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("BATKIT_DATA_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(dir);
+    }
     dirs::data_local_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("batkit")

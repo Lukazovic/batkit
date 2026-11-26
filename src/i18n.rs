@@ -266,6 +266,16 @@ pub struct Texts {
     pub updated_ago: &'static str,
     pub stale: &'static str,
     pub appearance_title: &'static str,
+    pub update_available: &'static str,
+    pub download: &'static str,
+    pub updates_title: &'static str,
+    pub update_check_label: &'static str,
+    pub update_note: &'static str,
+    pub check_now: &'static str,
+    pub checking: &'static str,
+    pub up_to_date: &'static str,
+    pub update_error: &'static str,
+    pub version_label: &'static str,
 }
 
 pub static EN_US: Texts = Texts {
@@ -405,6 +415,16 @@ pub static EN_US: Texts = Texts {
     updated_ago: "Updated {n} s ago",
     stale: "Data may be out of date",
     appearance_title: "Appearance",
+    update_available: "batkit {v} is available.",
+    download: "Download",
+    updates_title: "Updates",
+    update_check_label: "Check for updates once a day",
+    update_note: "Asks GitHub for the latest release. Nothing about you or your battery is sent.",
+    check_now: "Check now",
+    checking: "Checking…",
+    up_to_date: "You have the latest version.",
+    update_error: "Couldn't check for updates",
+    version_label: "Version",
 };
 
 pub static PT_BR: Texts = Texts {
@@ -544,6 +564,16 @@ pub static PT_BR: Texts = Texts {
     updated_ago: "Atualizado há {n} s",
     stale: "Os dados podem estar desatualizados",
     appearance_title: "Aparência",
+    update_available: "O batkit {v} está disponível.",
+    download: "Baixar",
+    updates_title: "Atualizações",
+    update_check_label: "Procurar atualizações uma vez por dia",
+    update_note: "Consulta a última versão no GitHub. Nada sobre você ou sua bateria é enviado.",
+    check_now: "Verificar agora",
+    checking: "Verificando…",
+    up_to_date: "Você está na versão mais recente.",
+    update_error: "Não foi possível procurar atualizações",
+    version_label: "Versão",
 };
 
 pub static ES_ES: Texts = Texts {
@@ -683,4 +713,14 @@ pub static ES_ES: Texts = Texts {
     updated_ago: "Actualizado hace {n} s",
     stale: "Los datos pueden estar desactualizados",
     appearance_title: "Apariencia",
+    update_available: "batkit {v} está disponible.",
+    download: "Descargar",
+    updates_title: "Actualizaciones",
+    update_check_label: "Buscar actualizaciones una vez al día",
+    update_note: "Consulta la última versión en GitHub. No se envía nada sobre ti ni sobre tu batería.",
+    check_now: "Comprobar ahora",
+    checking: "Comprobando…",
+    up_to_date: "Tienes la última versión.",
+    update_error: "No se han podido buscar actualizaciones",
+    version_label: "Versión",
 };

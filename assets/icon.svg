@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- batkit app icon: a battery with its charge level and a power trace -->
+  <rect x="16" y="16" width="480" height="480" rx="108" ry="108" fill="#181b22"/>
+  <rect x="88" y="168" width="304" height="176" rx="36" ry="36" fill="none" stroke="#e6e8ee" stroke-width="24"/>
+  <rect x="400" y="216" width="32" height="80" rx="12" ry="12" fill="#e6e8ee"/>
+  <rect x="120" y="200" width="168" height="112" rx="16" ry="16" fill="#4ade80"/>
+  <polyline points="120,404 196,404 228,372 268,428 304,388 392,388" fill="none" stroke="#38bdf8" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

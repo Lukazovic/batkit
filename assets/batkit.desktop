@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=batkit
+GenericName=Battery Monitor
+Comment=See what drains your battery
+Comment[pt_BR]=Veja o que está drenando sua bateria
+Comment[es]=Mira qué está agotando tu batería
+Exec=batkit
+Icon=batkit
+Terminal=false
+Categories=System;Monitor;Utility;
+Keywords=battery;power;energy;health;cycles;
+StartupWMClass=batkit
