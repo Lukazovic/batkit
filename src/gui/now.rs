@@ -3,6 +3,7 @@
 use super::widgets::*;
 use crate::battery::{BatteryInfo, State};
 use crate::i18n::Lang;
+use crate::usage::Snapshot;
 use eframe::egui::{self, Align, Color32, Layout, RichText};
 
 fn charge_color(b: &BatteryInfo) -> Color32 {
@@ -16,7 +17,7 @@ fn charge_color(b: &BatteryInfo) -> Color32 {
     }
 }
 
-pub fn show(ui: &mut egui::Ui, data: &Result<Vec<BatteryInfo>, String>, lang: Lang) {
+pub fn show(ui: &mut egui::Ui, data: &Result<Vec<BatteryInfo>, String>, snap: &Snapshot, lang: Lang) {
     let t = lang.t();
     match data {
         Err(e) => card(ui, |ui| {
@@ -39,6 +40,64 @@ pub fn show(ui: &mut egui::Ui, data: &Result<Vec<BatteryInfo>, String>, lang: La
             }
         }
     }
+    draining_card(ui, snap, lang);
+    ui.add_space(12.0);
+}
+
+const SHOWN_APPS: usize = 8;
+
+fn draining_card(ui: &mut egui::Ui, snap: &Snapshot, lang: Lang) {
+    let t = lang.t();
+    card(ui, |ui| match snap.baseline_w {
+        Some(base) => {
+            section_title(ui, t.draining_title);
+            let total = base + snap.apps.iter().filter_map(|a| a.power_w).sum::<f64>();
+            let note = t.estimate_note.replace("{w}", &lang.num(Some(total as f32), 1, "W"));
+            ui.label(RichText::new(note).size(12.0).color(WEAK));
+            ui.add_space(6.0);
+            let mut rows: Vec<UsageRow> = snap
+                .apps
+                .iter()
+                .filter(|a| a.power_w.unwrap_or(0.0) >= 0.05)
+                .take(SHOWN_APPS)
+                .map(|a| UsageRow {
+                    name: a.name.clone(),
+                    value: a.power_w.unwrap_or(0.0),
+                    label: lang.num(a.power_w.map(|w| w as f32), 1, "W"),
+                    detail: Some(format!("{} {}", lang.num(Some(a.cpu), 0, "%"), t.cpu_label)),
+                    color: BLUE,
+                })
+                .collect();
+            rows.push(UsageRow {
+                name: t.display_system.to_owned(),
+                value: base,
+                label: lang.num(Some(base as f32), 1, "W"),
+                detail: None,
+                color: VIOLET,
+            });
+            rows.sort_by(|a, b| b.value.total_cmp(&a.value));
+            usage_rows(ui, &rows);
+        }
+        None => {
+            section_title(ui, t.cpu_title);
+            ui.label(RichText::new(t.ac_note).size(12.0).color(WEAK));
+            ui.add_space(6.0);
+            let rows: Vec<UsageRow> = snap
+                .apps
+                .iter()
+                .filter(|a| a.cpu >= 0.1)
+                .take(SHOWN_APPS)
+                .map(|a| UsageRow {
+                    name: a.name.clone(),
+                    value: f64::from(a.cpu),
+                    label: format!("{} {}", lang.num(Some(a.cpu), 1, "%"), t.cpu_label),
+                    detail: None,
+                    color: BLUE,
+                })
+                .collect();
+            usage_rows(ui, &rows);
+        }
+    });
 }
 
 fn battery_card(ui: &mut egui::Ui, b: &BatteryInfo, lang: Lang) {

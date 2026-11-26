@@ -8,6 +8,7 @@ mod config;
 mod db;
 mod gui;
 mod i18n;
+mod usage;
 
 use i18n::Lang;
 use std::process::ExitCode;

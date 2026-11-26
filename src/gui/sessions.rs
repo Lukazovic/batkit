@@ -1,17 +1,20 @@
 //! "Sessions" tab: every charge/discharge session, newest first.
 
 use super::widgets::*;
-use crate::db::{Db, Session, SessionKind};
+use crate::db::{AppEnergy, Db, Session, SessionKind};
 use crate::i18n::Lang;
 use eframe::egui::{self, Align, Layout, RichText};
 use std::time::{Duration, Instant};
 
 const RELOAD_EVERY: Duration = Duration::from_secs(30);
 const LIMIT: usize = 100;
+/// Sessions summed in the "top consumers" card.
+const LAST_N: usize = 5;
 
 #[derive(Default)]
 pub struct SessionsTab {
-    sessions: Vec<Session>,
+    sessions: Vec<(Session, Vec<AppEnergy>)>,
+    top: Vec<AppEnergy>,
     loaded: Option<Instant>,
     error: Option<String>,
 }
@@ -27,9 +30,18 @@ impl SessionsTab {
         }
         self.loaded = Some(Instant::now());
         let Some(db) = db else { return };
-        match db.sessions(LIMIT) {
-            Ok(s) => {
+        let load = || -> crate::db::Result<_> {
+            let mut out = Vec::new();
+            for s in db.sessions(LIMIT)? {
+                let apps = if s.kind == SessionKind::Discharge { db.session_apps(&s, 3)? } else { Vec::new() };
+                out.push((s, apps));
+            }
+            Ok((out, db.top_apps_last_sessions(LAST_N, 8)?))
+        };
+        match load() {
+            Ok((s, top)) => {
                 self.sessions = s;
+                self.top = top;
                 self.error = None;
             }
             Err(e) => self.error = Some(e.to_string()),
@@ -56,14 +68,22 @@ impl SessionsTab {
             });
             return;
         }
-        for s in &self.sessions {
-            session_card(ui, s, lang);
+        if !self.top.is_empty() {
+            card(ui, |ui| {
+                section_title(ui, &t.top_last_sessions.replace("{n}", &LAST_N.to_string()));
+                ui.add_space(4.0);
+                usage_rows(ui, &energy_rows(&self.top, lang));
+            });
+            ui.add_space(12.0);
+        }
+        for (s, apps) in &self.sessions {
+            session_card(ui, s, apps, lang);
             ui.add_space(8.0);
         }
     }
 }
 
-fn session_card(ui: &mut egui::Ui, s: &Session, lang: Lang) {
+fn session_card(ui: &mut egui::Ui, s: &Session, apps: &[AppEnergy], lang: Lang) {
     let t = lang.t();
     let (color, kind) = match s.kind {
         SessionKind::Discharge => (GREEN, t.kind_discharge),
@@ -90,5 +110,12 @@ fn session_card(ui: &mut egui::Ui, s: &Session, lang: Lang) {
             ui.label(RichText::new("·").color(WEAK));
             ui.label(lang.num(s.rate_percent_h().map(|v| v as f32), 1, "%/h"));
         });
+        if !apps.is_empty() {
+            let top: Vec<String> = apps
+                .iter()
+                .map(|a| format!("{} {}", display_name(&a.name, lang), lang.num(Some(a.energy_wh as f32), 1, "Wh")))
+                .collect();
+            ui.label(RichText::new(format!("{}: {}", t.top_short, top.join(" · "))).size(12.0).color(WEAK));
+        }
     });
 }

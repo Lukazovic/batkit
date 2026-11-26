@@ -2,7 +2,7 @@
 
 use super::widgets::*;
 use crate::agent::now_ts;
-use crate::db::{Db, Sample};
+use crate::db::{AppEnergy, Db, Sample};
 use crate::i18n::Lang;
 use eframe::egui::{self, Color32, RichText};
 use egui_plot::{GridInput, GridMark, Line, Plot, PlotPoints};
@@ -33,6 +33,7 @@ impl Range {
 pub struct HistoryTab {
     pub range: Range,
     samples: Vec<Sample>,
+    apps: Vec<AppEnergy>,
     loaded: Option<(Range, Instant)>,
     error: Option<String>,
 }
@@ -42,6 +43,7 @@ impl Default for HistoryTab {
         Self {
             range: Range::Day,
             samples: Vec::new(),
+            apps: Vec::new(),
             loaded: None,
             error: None,
         }
@@ -205,9 +207,11 @@ impl HistoryTab {
         }
         self.loaded = Some((self.range, Instant::now()));
         let Some(db) = db else { return };
-        match db.samples_since(now_ts() - self.range.secs()) {
-            Ok(s) => {
+        let since = now_ts() - self.range.secs();
+        match db.samples_since(since).and_then(|s| Ok((s, db.top_apps_since(since, 8)?))) {
+            Ok((s, apps)) => {
                 self.samples = s;
+                self.apps = apps;
                 self.error = None;
             }
             Err(e) => self.error = Some(e.to_string()),
@@ -281,6 +285,17 @@ impl HistoryTab {
                     p.line(Line::new(PlotPoints::from(pts)).color(color).width(1.6_f32).fill(0.0_f32).name(name));
                 }
             });
+        });
+        ui.add_space(12.0);
+
+        card(ui, |ui| {
+            section_title(ui, t.top_period);
+            ui.add_space(4.0);
+            if self.apps.is_empty() {
+                ui.label(RichText::new(t.no_app_data).color(WEAK));
+            } else {
+                usage_rows(ui, &energy_rows(&self.apps, lang));
+            }
         });
         ui.add_space(12.0);
 

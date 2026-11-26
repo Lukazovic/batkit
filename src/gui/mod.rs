@@ -10,6 +10,7 @@ use crate::battery::{self, BatteryInfo};
 use crate::config::Config;
 use crate::db::Db;
 use crate::i18n::Lang;
+use crate::usage::{Sampler, Snapshot};
 use eframe::egui::{self, Align, Layout, Margin, RichText, ViewportCommand};
 use std::time::{Duration, Instant};
 use widgets::*;
@@ -58,6 +59,9 @@ struct App {
     lang: Lang,
     tab: Tab,
     data: Result<Vec<BatteryInfo>, String>,
+    sampler: Sampler,
+    snapshot: Snapshot,
+    baseline: agent::Baseline,
     last_refresh: Instant,
     copied_at: Option<Instant>,
     db: Result<Db, String>,
@@ -75,11 +79,14 @@ impl App {
         let lang = forced_lang.unwrap_or_else(|| cfg.lang());
         cc.egui_ctx
             .send_viewport_cmd(ViewportCommand::Title(lang.t().app_title.into()));
-        Self {
+        let mut app = Self {
             cfg,
             lang,
             tab,
-            data: battery::read_all(),
+            data: Ok(Vec::new()),
+            sampler: Sampler::new(),
+            snapshot: Snapshot::default(),
+            baseline: Default::default(),
             last_refresh: Instant::now(),
             copied_at: None,
             db: Db::open().map_err(|e| e.to_string()),
@@ -88,12 +95,29 @@ impl App {
             agent_error: None,
             history: Default::default(),
             sessions: Default::default(),
-        }
+        };
+        app.refresh();
+        // CPU use needs two readings: take the second one after 1 s instead of 3 s.
+        app.last_refresh = Instant::now()
+            .checked_sub(REFRESH_EVERY - Duration::from_secs(1))
+            .unwrap_or_else(Instant::now);
+        app
     }
 
     fn refresh(&mut self) {
         self.data = battery::read_all();
         self.last_refresh = Instant::now();
+        let sample = self
+            .data
+            .as_ref()
+            .ok()
+            .and_then(|list| agent::make_sample(agent::now_ts(), list));
+        let (power, on_battery) = sample.map_or((None, false), |s| (s.power_w, s.state == "discharging"));
+        let base = match &self.db {
+            Ok(db) => self.baseline.get(db),
+            Err(_) => None,
+        };
+        self.snapshot = self.sampler.sample(power, on_battery, base);
     }
 
     fn set_lang(&mut self, ctx: &egui::Context, lang: Lang) {
@@ -151,7 +175,7 @@ impl eframe::App for App {
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.tab {
                     Tab::Now => {
-                        now::show(ui, &self.data, lang);
+                        now::show(ui, &self.data, &self.snapshot, lang);
                         ui.label(RichText::new(t.health_note).size(11.5).color(WEAK));
                     }
                     Tab::History => self.history.show(ui, db, lang),

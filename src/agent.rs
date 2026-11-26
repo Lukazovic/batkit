@@ -3,6 +3,7 @@
 use crate::battery::{self, BatteryInfo, State};
 use crate::config::{self, Config};
 use crate::db::{Db, HealthRow, Sample, SessionKind};
+use crate::usage::{self, Sampler};
 use std::fs::File;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -158,6 +159,10 @@ impl Recorder {
         })
     }
 
+    pub fn db(&self) -> &Db {
+        &self.db
+    }
+
     pub fn record(&mut self, sample: &Sample, list: &[BatteryInfo], cfg: &Config) -> crate::db::Result<()> {
         self.db.insert_sample(sample)?;
 
@@ -197,6 +202,23 @@ impl Recorder {
     }
 }
 
+/// Idle power while on battery, measured from history and refreshed every 10 minutes.
+#[derive(Default)]
+pub struct Baseline {
+    value: Option<f64>,
+    at: Option<Instant>,
+}
+
+impl Baseline {
+    pub fn get(&mut self, db: &Db) -> Option<f64> {
+        if self.at.is_none_or(|t| t.elapsed() >= Duration::from_secs(600)) {
+            self.value = db.baseline_power(now_ts() - 7 * 86_400).ok().flatten();
+            self.at = Some(Instant::now());
+        }
+        self.value
+    }
+}
+
 pub fn run() -> ExitCode {
     let mut cfg = Config::load();
     let t = cfg.lang().t();
@@ -225,13 +247,29 @@ pub fn run() -> ExitCode {
         cfg.interval().as_secs()
     );
 
+    let mut sampler = Sampler::new();
+    let mut baseline = Baseline::default();
+    let mut last_ts: Option<i64> = None;
     loop {
         let started = Instant::now();
         cfg = Config::load();
         match battery::read_all() {
             Ok(list) => {
-                if let Some(sample) = make_sample(now_ts(), &list) {
-                    if let Err(e) = rec.record(&sample, &list, &cfg) {
+                if let Some(mut sample) = make_sample(now_ts(), &list) {
+                    sample.brightness = usage::brightness();
+                    let on_battery = sample.state == "discharging";
+                    let base = baseline.get(rec.db());
+                    let snap = sampler.sample(sample.power_w, on_battery, base);
+                    let dt = last_ts.map_or(0, |t| sample.ts - t).clamp(0, 2 * cfg.interval().as_secs() as i64);
+                    last_ts = Some(sample.ts);
+                    let result = rec.record(&sample, &list, &cfg).and_then(|()| {
+                        if on_battery && dt > 0 {
+                            rec.db().insert_apps(sample.ts, dt as f64, &snap.rows())
+                        } else {
+                            Ok(())
+                        }
+                    });
+                    if let Err(e) = result {
                         eprintln!("{}: {e}", cfg.lang().t().db_error);
                     }
                 }

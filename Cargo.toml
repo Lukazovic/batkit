@@ -22,6 +22,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 dirs = "5"
 # Local time formatting
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
 
 [target.'cfg(windows)'.dependencies]
 # Only needed so --cli/--json can print to the terminal on Windows

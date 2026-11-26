@@ -165,3 +165,56 @@ pub fn banner(ui: &mut egui::Ui, color: Color32, text: &str, action: Option<&str
         });
     clicked
 }
+
+/// One line of a "who used what" list.
+pub struct UsageRow {
+    pub name: String,
+    pub value: f64,
+    pub label: String,
+    pub detail: Option<String>,
+    pub color: Color32,
+}
+
+/// Name + value, with a thin bar scaled to the biggest row.
+pub fn usage_rows(ui: &mut egui::Ui, rows: &[UsageRow]) {
+    let max = rows.iter().map(|r| r.value).fold(0.0_f64, f64::max);
+    for r in rows {
+        ui.horizontal(|ui| {
+            ui.add(egui::Label::new(RichText::new(&r.name).strong()).truncate());
+            if let Some(d) = &r.detail {
+                ui.label(RichText::new(d).size(12.0).color(WEAK));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(&r.label).strong());
+            });
+        });
+        let f = if max > 0.0 { (r.value / max) as f32 } else { 0.0 };
+        bar(ui, Some(f), r.color, 6.0);
+        ui.add_space(4.0);
+    }
+}
+
+/// Rows for a list of apps with energy in Wh, each with its share of the total.
+pub fn energy_rows(apps: &[crate::db::AppEnergy], lang: crate::i18n::Lang) -> Vec<UsageRow> {
+    let total: f64 = apps.iter().map(|a| a.energy_wh).sum();
+    apps.iter()
+        .map(|a| {
+            let system = a.name == crate::usage::SYSTEM_ROW;
+            UsageRow {
+                name: display_name(&a.name, lang),
+                value: a.energy_wh,
+                label: lang.num(Some(a.energy_wh as f32), 1, "Wh"),
+                detail: (total > 0.0).then(|| lang.num(Some((100.0 * a.energy_wh / total) as f32), 0, "%")),
+                color: if system { VIOLET } else { BLUE },
+            }
+        })
+        .collect()
+}
+
+pub fn display_name(name: &str, lang: crate::i18n::Lang) -> String {
+    if name == crate::usage::SYSTEM_ROW {
+        lang.t().display_system.to_owned()
+    } else {
+        name.to_owned()
+    }
+}

@@ -203,6 +203,16 @@ pub struct Texts {
     pub recording_paused: &'static str,
     pub today: &'static str,
     pub yesterday: &'static str,
+    pub draining_title: &'static str,
+    pub cpu_title: &'static str,
+    pub estimate_note: &'static str,
+    pub ac_note: &'static str,
+    pub display_system: &'static str,
+    pub cpu_label: &'static str,
+    pub top_last_sessions: &'static str,
+    pub top_period: &'static str,
+    pub top_short: &'static str,
+    pub no_app_data: &'static str,
 }
 
 pub static EN_US: Texts = Texts {
@@ -279,6 +289,16 @@ pub static EN_US: Texts = Texts {
     recording_paused: "Not recording",
     today: "Today",
     yesterday: "Yesterday",
+    draining_title: "What's using power",
+    cpu_title: "What's using the CPU",
+    estimate_note: "Estimated from CPU time · {w} in total",
+    ac_note: "Power estimates appear while on battery.",
+    display_system: "Display & system",
+    cpu_label: "CPU",
+    top_last_sessions: "Top consumers in your last {n} sessions on battery",
+    top_period: "Top consumers in this period",
+    top_short: "Top",
+    no_app_data: "No per-app data yet. It's recorded while on battery.",
 };
 
 pub static PT_BR: Texts = Texts {
@@ -355,6 +375,16 @@ pub static PT_BR: Texts = Texts {
     recording_paused: "Sem gravar",
     today: "Hoje",
     yesterday: "Ontem",
+    draining_title: "O que está consumindo",
+    cpu_title: "O que está usando a CPU",
+    estimate_note: "Estimado pelo tempo de CPU · {w} no total",
+    ac_note: "As estimativas de consumo aparecem quando está na bateria.",
+    display_system: "Tela e sistema",
+    cpu_label: "CPU",
+    top_last_sessions: "Quem mais gastou nas suas últimas {n} sessões na bateria",
+    top_period: "Quem mais gastou neste período",
+    top_short: "Top",
+    no_app_data: "Ainda não há dados por app. Eles são gravados quando está na bateria.",
 };
 
 pub static ES_ES: Texts = Texts {
@@ -431,4 +461,14 @@ pub static ES_ES: Texts = Texts {
     recording_paused: "Sin grabar",
     today: "Hoy",
     yesterday: "Ayer",
+    draining_title: "Qué está consumiendo",
+    cpu_title: "Qué está usando la CPU",
+    estimate_note: "Estimado a partir del tiempo de CPU · {w} en total",
+    ac_note: "Las estimaciones de consumo aparecen cuando funciona con batería.",
+    display_system: "Pantalla y sistema",
+    cpu_label: "CPU",
+    top_last_sessions: "Lo que más ha consumido en tus últimas {n} sesiones con batería",
+    top_period: "Lo que más ha consumido en este periodo",
+    top_short: "Top",
+    no_app_data: "Aún no hay datos por aplicación. Se graban cuando funciona con batería.",
 };

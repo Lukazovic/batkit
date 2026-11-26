@@ -5,7 +5,7 @@ use serde::Serialize;
 
 pub type Result<T> = rusqlite::Result<T>;
 
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS samples (
@@ -47,6 +47,40 @@ CREATE TABLE IF NOT EXISTS health (
     cycle_count           INTEGER
 );
 ";
+
+/// v2: estimated energy per app (only recorded while on battery).
+const SCHEMA_V2: &str = "
+CREATE TABLE IF NOT EXISTS app_samples (
+    ts        INTEGER NOT NULL,
+    name      TEXT NOT NULL,     -- '@system' = display & idle system
+    cpu       REAL NOT NULL,     -- % of the whole machine
+    power_w   REAL,
+    energy_wh REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS app_samples_ts ON app_samples(ts);
+-- app_samples older than `raw_days`, summed per hour
+CREATE TABLE IF NOT EXISTS app_hourly (
+    ts        INTEGER NOT NULL,
+    name      TEXT NOT NULL,
+    cpu       REAL NOT NULL,
+    energy_wh REAL NOT NULL,
+    PRIMARY KEY (ts, name)
+);
+-- top consumers of each finished discharge session, kept forever
+CREATE TABLE IF NOT EXISTS session_apps (
+    session_id INTEGER NOT NULL,
+    name       TEXT NOT NULL,
+    energy_wh  REAL NOT NULL,
+    PRIMARY KEY (session_id, name)
+);
+";
+
+/// Energy used by one app over a period.
+#[derive(Debug, Clone, Serialize)]
+pub struct AppEnergy {
+    pub name: String,
+    pub energy_wh: f64,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Sample {
@@ -149,8 +183,13 @@ impl Db {
 
     fn migrate(&self) -> Result<()> {
         let version: i32 = self.conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        if version < SCHEMA_VERSION {
+        if version < 1 {
             self.conn.execute_batch(SCHEMA)?;
+        }
+        if version < 2 {
+            self.conn.execute_batch(SCHEMA_V2)?;
+        }
+        if version < SCHEMA_VERSION {
             self.conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         Ok(())
@@ -257,7 +296,21 @@ impl Db {
     }
 
     /// Closes a session; sessions shorter than `min_s` are dropped as noise.
+    /// The top consumers of a discharge session are saved with it.
     pub fn close_session(&self, id: i64, min_s: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO session_apps (session_id, name, energy_wh)
+             SELECT s.id, a.name, SUM(a.energy_wh) FROM sessions s
+             JOIN app_samples a ON a.ts BETWEEN s.start_ts AND s.end_ts
+             WHERE s.id = ?1 AND s.kind = 'discharge'
+             GROUP BY a.name ORDER BY SUM(a.energy_wh) DESC LIMIT 12",
+            [id],
+        )?;
+        self.conn.execute(
+            "DELETE FROM session_apps WHERE session_id = ?1
+             AND (SELECT end_ts - start_ts FROM sessions WHERE id = ?1) < ?2",
+            params![id, min_s],
+        )?;
         self.conn.execute(
             "DELETE FROM sessions WHERE id = ?1 AND end_ts - start_ts < ?2",
             params![id, min_s],
@@ -274,6 +327,105 @@ impl Db {
             .prepare(&format!("{SESSION_COLS} ORDER BY start_ts DESC LIMIT ?1"))?;
         let rows = stmt.query_map([limit as i64], session_row)?;
         rows.collect()
+    }
+
+    // ------------------------------------------------------------- apps --
+
+    /// Records the estimated energy of each app over the last `dt_s` seconds.
+    pub fn insert_apps(&self, ts: i64, dt_s: f64, rows: &[(String, f32, f64)]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT INTO app_samples (ts, name, cpu, power_w, energy_wh) VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?;
+            for (name, cpu, w) in rows {
+                stmt.execute(params![ts, name, f64::from(*cpu), w, w * dt_s / 3600.0])?;
+            }
+        }
+        tx.commit()
+    }
+
+    /// Top consumers from `since` on (raw and hourly data), biggest first.
+    pub fn top_apps_since(&self, since: i64, limit: usize) -> Result<Vec<AppEnergy>> {
+        self.app_query(
+            "SELECT name, SUM(e) FROM (
+                SELECT name, energy_wh AS e FROM app_samples WHERE ts >= ?1
+                UNION ALL
+                SELECT name, energy_wh AS e FROM app_hourly WHERE ts >= ?1)
+             GROUP BY name ORDER BY SUM(e) DESC LIMIT ?2",
+            params![since, limit as i64],
+        )
+    }
+
+    /// Top consumers of one session (saved, or live for an open session).
+    pub fn session_apps(&self, s: &Session, limit: usize) -> Result<Vec<AppEnergy>> {
+        if s.open {
+            return self.app_query(
+                "SELECT name, SUM(energy_wh) FROM app_samples WHERE ts BETWEEN ?1 AND ?2
+                 GROUP BY name ORDER BY SUM(energy_wh) DESC LIMIT ?3",
+                params![s.start_ts, s.end_ts, limit as i64],
+            );
+        }
+        self.app_query(
+            "SELECT name, energy_wh FROM session_apps WHERE session_id = ?1
+             ORDER BY energy_wh DESC LIMIT ?2",
+            params![s.id, limit as i64],
+        )
+    }
+
+    /// Top consumers over the last `n` discharge sessions.
+    pub fn top_apps_last_sessions(&self, n: usize, limit: usize) -> Result<Vec<AppEnergy>> {
+        let sessions: Vec<Session> = self
+            .sessions(n * 4)?
+            .into_iter()
+            .filter(|s| s.kind == SessionKind::Discharge)
+            .take(n)
+            .collect();
+        let mut total: std::collections::HashMap<String, f64> = Default::default();
+        for s in &sessions {
+            for a in self.session_apps(s, 50)? {
+                *total.entry(a.name).or_default() += a.energy_wh;
+            }
+        }
+        let mut v: Vec<AppEnergy> = total
+            .into_iter()
+            .map(|(name, energy_wh)| AppEnergy { name, energy_wh })
+            .collect();
+        v.sort_by(|a, b| b.energy_wh.total_cmp(&a.energy_wh));
+        v.truncate(limit);
+        Ok(v)
+    }
+
+    fn app_query(&self, sql: &str, p: impl rusqlite::Params) -> Result<Vec<AppEnergy>> {
+        let mut stmt = self.conn.prepare_cached(sql)?;
+        let rows = stmt.query_map(p, |r| {
+            Ok(AppEnergy {
+                name: r.get(0)?,
+                energy_wh: r.get(1)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Idle power while on battery: the 10th percentile of discharge power since `since`.
+    /// `None` until there are at least 30 minutes of samples.
+    pub fn baseline_power(&self, since: i64) -> Result<Option<f64>> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM samples WHERE ts >= ?1 AND state = 'discharging' AND power_w > 0",
+            [since],
+            |r| r.get(0),
+        )?;
+        if n < 180 {
+            return Ok(None);
+        }
+        self.conn
+            .query_row(
+                "SELECT power_w FROM samples WHERE ts >= ?1 AND state = 'discharging' AND power_w > 0
+                 ORDER BY power_w LIMIT 1 OFFSET ?2",
+                params![since, n / 10],
+                |r| r.get(0),
+            )
+            .optional()
     }
 
     // ----------------------------------------------------------- health --
@@ -321,6 +473,15 @@ impl Db {
             [raw_cut],
         )?;
         tx.execute("DELETE FROM samples WHERE ts < ?1", [raw_cut])?;
+        tx.execute(
+            "INSERT INTO app_hourly (ts, name, cpu, energy_wh)
+             SELECT (ts / 3600) * 3600, name, AVG(cpu), SUM(energy_wh)
+             FROM app_samples WHERE ts < ?1 GROUP BY ts / 3600, name
+             ON CONFLICT (ts, name) DO UPDATE SET energy_wh = energy_wh + excluded.energy_wh",
+            [raw_cut],
+        )?;
+        tx.execute("DELETE FROM app_samples WHERE ts < ?1", [raw_cut])?;
+        tx.execute("DELETE FROM app_hourly WHERE ts < ?1", [keep_cut])?;
         tx.execute("DELETE FROM samples_1m WHERE ts < ?1", [keep_cut])?;
         tx.commit()
     }
@@ -377,6 +538,25 @@ mod tests {
         db.extend_session(id, &sample(4030, 81.0, 49.0, "charging")).unwrap();
         db.close_session(id, 60).unwrap();
         assert_eq!(db.sessions(10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn session_keeps_its_top_apps() {
+        let db = Db::open_at(std::path::Path::new(":memory:")).unwrap();
+        let id = db.start_session(SessionKind::Discharge, &sample(0, 100.0, 60.0, "discharging")).unwrap();
+        for ts in [10, 20, 30] {
+            db.insert_apps(ts, 3600.0, &[("firefox".into(), 20.0, 3.0), ("@system".into(), 0.0, 5.0)]).unwrap();
+        }
+        db.extend_session(id, &sample(600, 90.0, 54.0, "discharging")).unwrap();
+        let live = db.session_apps(&db.sessions(1).unwrap()[0], 5).unwrap();
+        assert_eq!(live[0].name, "@system");
+        assert_eq!(live[0].energy_wh, 15.0);
+        db.close_session(id, 60).unwrap();
+        db.conn.execute("DELETE FROM app_samples", []).unwrap();
+        let saved = db.session_apps(&db.sessions(1).unwrap()[0], 5).unwrap();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[1].energy_wh, 9.0);
+        assert_eq!(db.top_apps_last_sessions(5, 5).unwrap()[1].name, "firefox");
     }
 
     #[test]

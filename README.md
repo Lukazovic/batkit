@@ -8,6 +8,13 @@ The window has three tabs: **Now** (live battery status), **History** (power and
 charts for 24 h, 7 or 30 days) and **Sessions** (every charge/discharge with Wh, average W
 and %/h). History is collected by a small background agent that the window can start for you.
 
+**What's draining your battery?** batkit estimates the power used by each app: the
+battery's discharge power, minus an idle baseline (display, Wi-Fi, idle chips, measured
+from your own history), split between apps by CPU time. It's an estimate, not a
+measurement: GPU, disk and radio use aren't seen per app. You get the live list on the
+**Now** tab, the top consumers of each session, of your last 5 sessions on battery, and
+of any period on the **History** tab.
+
 The interface is available in **English (US)**, **Português (Brasil)** and **Español (España)**.
 It starts in your OS language, and you can switch it from the picker in the top-right corner (the choice is remembered).
 
