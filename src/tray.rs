@@ -46,6 +46,7 @@ impl TrayHandle {
 }
 
 /// One-line status, e.g. "12.3 W · 80 %".
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 fn status_line(s: &TrayState, lang: Lang) -> String {
     let t = lang.t();
     if s.paused {
@@ -60,7 +61,8 @@ fn status_line(s: &TrayState, lang: Lang) -> String {
 
 /// `None` when the platform has no tray or it couldn't be created.
 pub fn start(lang: Lang) -> Option<TrayHandle> {
-    let (tx, rx) = mpsc::channel();
+    // Typed explicitly: on systems without a tray the channel is never used.
+    let (tx, rx) = mpsc::channel::<TrayCmd>();
     #[cfg(target_os = "linux")]
     {
         use ksni::blocking::TrayMethods;
