@@ -79,6 +79,20 @@ impl Lang {
         }
     }
 
+    /// Local date and time, e.g. "2026-11-26 14:05".
+    pub fn datetime(self, ts: i64) -> String {
+        chrono::DateTime::from_timestamp(ts, 0)
+            .map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
+            .unwrap_or_else(|| self.t().na.to_owned())
+    }
+
+    /// Local time of day, e.g. "14:05".
+    pub fn clock(self, ts: i64) -> String {
+        chrono::DateTime::from_timestamp(ts, 0)
+            .map(|d| d.with_timezone(&chrono::Local).format("%H:%M").to_string())
+            .unwrap_or_default()
+    }
+
     pub fn duration(self, seconds: Option<f32>) -> String {
         let Some(s) = seconds else { return self.t().na.to_owned() };
         let min = (s / 60.0).round() as u64;
@@ -130,6 +144,22 @@ pub struct Texts {
     pub window_error: &'static str,
     pub window_error_hint: &'static str,
     pub json_error: &'static str,
+    pub agent_already_running: &'static str,
+    pub agent_started: &'static str,
+    pub db_error: &'static str,
+    pub history_title: &'static str,
+    pub no_sessions: &'static str,
+    pub agent_hint: &'static str,
+    pub col_start: &'static str,
+    pub col_duration: &'static str,
+    pub col_kind: &'static str,
+    pub col_charge: &'static str,
+    pub col_energy: &'static str,
+    pub col_avg_power: &'static str,
+    pub col_rate: &'static str,
+    pub kind_discharge: &'static str,
+    pub kind_charge: &'static str,
+    pub ongoing: &'static str,
 }
 
 pub static EN_US: Texts = Texts {
@@ -172,6 +202,22 @@ pub static EN_US: Texts = Texts {
     window_error: "Could not open the window",
     window_error_hint: "Use `batkit --cli` to see the information in the terminal.",
     json_error: "Could not generate JSON",
+    agent_already_running: "The batkit agent is already running.",
+    agent_started: "Recording to",
+    db_error: "History database error",
+    history_title: "Recent sessions",
+    no_sessions: "No sessions recorded yet.",
+    agent_hint: "Start recording with `batkit --agent`.",
+    col_start: "Start",
+    col_duration: "Duration",
+    col_kind: "Type",
+    col_charge: "Charge",
+    col_energy: "Energy",
+    col_avg_power: "Avg power",
+    col_rate: "Rate",
+    kind_discharge: "On battery",
+    kind_charge: "Charging",
+    ongoing: "ongoing",
 };
 
 pub static PT_BR: Texts = Texts {
@@ -214,6 +260,22 @@ pub static PT_BR: Texts = Texts {
     window_error: "Não foi possível abrir a janela",
     window_error_hint: "Use `batkit --cli` para ver as informações no terminal.",
     json_error: "Não foi possível gerar o JSON",
+    agent_already_running: "O agente do batkit já está rodando.",
+    agent_started: "Gravando em",
+    db_error: "Erro no banco de histórico",
+    history_title: "Sessões recentes",
+    no_sessions: "Nenhuma sessão gravada ainda.",
+    agent_hint: "Comece a gravar com `batkit --agent`.",
+    col_start: "Início",
+    col_duration: "Duração",
+    col_kind: "Tipo",
+    col_charge: "Carga",
+    col_energy: "Energia",
+    col_avg_power: "Potência média",
+    col_rate: "Ritmo",
+    kind_discharge: "Na bateria",
+    kind_charge: "Carregando",
+    ongoing: "em andamento",
 };
 
 pub static ES_ES: Texts = Texts {
@@ -256,4 +318,20 @@ pub static ES_ES: Texts = Texts {
     window_error: "No se ha podido abrir la ventana",
     window_error_hint: "Usa `batkit --cli` para ver la información en el terminal.",
     json_error: "No se ha podido generar el JSON",
+    agent_already_running: "El agente de batkit ya se está ejecutando.",
+    agent_started: "Grabando en",
+    db_error: "Error en la base de datos del historial",
+    history_title: "Sesiones recientes",
+    no_sessions: "Aún no se ha grabado ninguna sesión.",
+    agent_hint: "Empieza a grabar con `batkit --agent`.",
+    col_start: "Inicio",
+    col_duration: "Duración",
+    col_kind: "Tipo",
+    col_charge: "Carga",
+    col_energy: "Energía",
+    col_avg_power: "Potencia media",
+    col_rate: "Ritmo",
+    kind_discharge: "Con batería",
+    kind_charge: "Cargando",
+    ongoing: "en curso",
 };

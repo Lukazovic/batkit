@@ -1,4 +1,5 @@
 use crate::battery;
+use crate::db::{Db, SessionKind};
 use crate::i18n::Lang;
 use std::process::ExitCode;
 
@@ -83,5 +84,73 @@ fn capitalize_first(s: &str) -> String {
     match c.next() {
         Some(f) => f.to_uppercase().chain(c).collect(),
         None => String::new(),
+    }
+}
+
+/// `batkit --history [N]`: the last N charge/discharge sessions.
+pub fn history(limit: usize, lang: Lang) -> ExitCode {
+    let t = lang.t();
+    let sessions = match Db::open().and_then(|db| db.sessions(limit)) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{}: {e}", t.db_error);
+            return ExitCode::FAILURE;
+        }
+    };
+    if sessions.is_empty() {
+        println!("{}", t.no_sessions);
+        println!("{}", t.agent_hint);
+        return ExitCode::SUCCESS;
+    }
+
+    let header = [t.col_start, t.col_kind, t.col_duration, t.col_charge, t.col_energy, t.col_avg_power, t.col_rate];
+    let rows: Vec<[String; 7]> = sessions
+        .iter()
+        .map(|s| {
+            let kind = match s.kind {
+                SessionKind::Discharge => t.kind_discharge,
+                SessionKind::Charge => t.kind_charge,
+            };
+            let mut duration = lang.duration(Some(s.duration_s() as f32));
+            if s.open {
+                duration = format!("{duration} ({})", t.ongoing);
+            }
+            let pct = |v: Option<f64>| lang.num(v.map(|v| v as f32), 0, "%");
+            [
+                lang.datetime(s.start_ts),
+                kind.to_owned(),
+                duration,
+                format!("{} → {}", pct(s.start_charge), pct(s.end_charge)),
+                lang.num(s.energy_wh().map(|v| v as f32), 1, "Wh"),
+                lang.num(s.avg_power_w().map(|v| v as f32), 1, "W"),
+                lang.num(s.rate_percent_h().map(|v| v as f32), 1, "%/h"),
+            ]
+        })
+        .collect();
+
+    println!("{}\n", t.history_title);
+    print_table(&header, &rows);
+    ExitCode::SUCCESS
+}
+
+fn print_table<const N: usize>(header: &[&str; N], rows: &[[String; N]]) {
+    let mut widths = header.map(|h| h.chars().count());
+    for r in rows {
+        for (w, c) in widths.iter_mut().zip(r) {
+            *w = (*w).max(c.chars().count());
+        }
+    }
+    let line = |cells: Vec<&str>| {
+        let parts: Vec<String> = cells
+            .iter()
+            .zip(&widths)
+            .map(|(c, w)| format!("{c:<w$}"))
+            .collect();
+        println!("{}", parts.join("  ").trim_end());
+    };
+    line(header.to_vec());
+    line(widths.iter().map(|w| "-".repeat(*w)).collect::<Vec<_>>().iter().map(String::as_str).collect());
+    for r in rows {
+        line(r.iter().map(String::as_str).collect());
     }
 }

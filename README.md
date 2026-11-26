@@ -14,7 +14,13 @@ batkit                   # open the window
 batkit --cli             # plain text in the terminal
 batkit --json            # JSON (for scripts)
 batkit --lang pt-BR      # force a language: en-US, pt-BR or es-ES
+batkit --agent           # record history in the background (keep it running)
+batkit --history 10      # last 10 charge/discharge sessions
 ```
+
+History is stored in a SQLite database in your user data folder
+(`~/.local/share/batkit` on Linux, `~/Library/Application Support/batkit` on macOS,
+`%LOCALAPPDATA%\batkit` on Windows).
 
 ## Build
 

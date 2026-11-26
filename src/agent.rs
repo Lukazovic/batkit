@@ -1,0 +1,224 @@
+//! Background agent: samples the battery every few seconds and records history.
+
+use crate::battery::{self, BatteryInfo, State};
+use crate::config::{self, Config};
+use crate::db::{Db, HealthRow, Sample, SessionKind};
+use std::fs::File;
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+/// A state change must be seen this many times in a row before a session switches
+/// (drivers sometimes report one odd sample when plugging/unplugging).
+const DEBOUNCE: u32 = 2;
+/// Sessions shorter than this are dropped as noise.
+const MIN_SESSION_S: i64 = 120;
+const MAINTAIN_EVERY: Duration = Duration::from_secs(3600);
+
+/// Holds the agent lock for as long as it lives.
+pub struct Lock(#[allow(dead_code)] File);
+
+/// `None` when another agent already holds the lock.
+pub fn try_lock() -> Option<Lock> {
+    let dir = config::data_dir();
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("agent.lock"))
+        .ok()?;
+    file.try_lock().ok()?;
+    Some(Lock(file))
+}
+
+pub fn is_running() -> bool {
+    try_lock().is_none()
+}
+
+pub fn now_ts() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub fn state_str(s: State) -> &'static str {
+    match s {
+        State::Charging => "charging",
+        State::Discharging => "discharging",
+        State::Full => "full",
+        State::Empty => "empty",
+        State::Unknown => "unknown",
+    }
+}
+
+/// f32 → f64 without the noise (50.61 instead of 50.610000610).
+fn wide(x: f32) -> f64 {
+    (f64::from(x) * 1000.0).round() / 1000.0
+}
+
+/// Combines every battery into one sample (most laptops have one).
+pub fn make_sample(ts: i64, list: &[BatteryInfo]) -> Option<Sample> {
+    let first = list.first()?;
+    let sum = |f: fn(&BatteryInfo) -> Option<f32>| -> Option<f64> {
+        let v: Vec<f64> = list.iter().filter_map(|b| f(b).map(wide)).collect();
+        (!v.is_empty()).then(|| v.iter().sum())
+    };
+    let energy = sum(|b| b.energy_wh);
+    let full = sum(|b| b.energy_full_wh);
+    let charge = match (energy, full) {
+        (Some(e), Some(f)) if f > 0.0 && list.len() > 1 => Some((1000.0 * e / f).round() / 10.0),
+        _ => first.charge_percent.map(wide),
+    };
+    let state = if list.iter().any(|b| b.state == State::Discharging) {
+        State::Discharging
+    } else if list.iter().any(|b| b.state == State::Charging) {
+        State::Charging
+    } else {
+        first.state
+    };
+    Some(Sample {
+        ts,
+        power_w: sum(|b| b.power_w),
+        charge,
+        energy_wh: energy,
+        state: state_str(state).into(),
+        on_ac: !matches!(state, State::Discharging | State::Empty),
+        brightness: None,
+    })
+}
+
+fn session_kind(state: &str) -> Option<SessionKind> {
+    match state {
+        "discharging" => Some(SessionKind::Discharge),
+        "charging" => Some(SessionKind::Charge),
+        _ => None,
+    }
+}
+
+fn health_row(list: &[BatteryInfo]) -> Option<HealthRow> {
+    let b = list.first()?;
+    Some(HealthRow {
+        day: chrono::Local::now().format("%Y-%m-%d").to_string(),
+        energy_full_wh: b.energy_full_wh.map(wide),
+        energy_full_design_wh: b.energy_full_design_wh.map(wide),
+        health_percent: b.health_percent.map(wide),
+        cycle_count: b.cycle_count.map(i64::from),
+    })
+}
+
+/// Tracks which session is open and debounces state changes.
+pub struct Recorder {
+    db: Db,
+    open: Option<(i64, SessionKind)>,
+    pending: Option<(Option<SessionKind>, u32)>,
+    last_maintain: Option<Instant>,
+}
+
+impl Recorder {
+    pub fn new(db: Db) -> crate::db::Result<Recorder> {
+        // Close a session left open by a previous run if it ended long ago (e.g. the
+        // agent was stopped); otherwise keep extending it.
+        let mut open = None;
+        if let Some(s) = db.open_session()? {
+            if now_ts() - s.end_ts > 15 * 60 {
+                db.close_session(s.id, MIN_SESSION_S)?;
+            } else {
+                open = Some((s.id, s.kind));
+            }
+        }
+        Ok(Recorder {
+            db,
+            open,
+            pending: None,
+            last_maintain: None,
+        })
+    }
+
+    pub fn db(&self) -> &Db {
+        &self.db
+    }
+
+    pub fn record(&mut self, sample: &Sample, list: &[BatteryInfo], cfg: &Config) -> crate::db::Result<()> {
+        self.db.insert_sample(sample)?;
+
+        let kind = session_kind(&sample.state);
+        let current = self.open.map(|(_, k)| k);
+        if kind == current {
+            self.pending = None;
+        } else {
+            let seen = match self.pending {
+                Some((k, n)) if k == kind => n + 1,
+                _ => 1,
+            };
+            self.pending = Some((kind, seen));
+            if seen >= DEBOUNCE {
+                if let Some((id, _)) = self.open.take() {
+                    self.db.close_session(id, MIN_SESSION_S)?;
+                }
+                if let Some(k) = kind {
+                    self.open = Some((self.db.start_session(k, sample)?, k));
+                }
+                self.pending = None;
+            }
+        }
+        if let Some((id, _)) = self.open {
+            self.db.extend_session(id, sample)?;
+        }
+
+        if let Some(h) = health_row(list) {
+            self.db.upsert_health(&h)?;
+        }
+
+        if self.last_maintain.is_none_or(|t| t.elapsed() >= MAINTAIN_EVERY) {
+            self.db.maintain(sample.ts, cfg.raw_days, cfg.keep_days)?;
+            self.last_maintain = Some(Instant::now());
+        }
+        Ok(())
+    }
+}
+
+pub fn run() -> ExitCode {
+    let mut cfg = Config::load();
+    let t = cfg.lang().t();
+    let Some(_lock) = try_lock() else {
+        eprintln!("{}", t.agent_already_running);
+        return ExitCode::FAILURE;
+    };
+    let db = match Db::open() {
+        Ok(db) => db,
+        Err(e) => {
+            eprintln!("{}: {e}", t.db_error);
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut rec = match Recorder::new(db) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{}: {e}", t.db_error);
+            return ExitCode::FAILURE;
+        }
+    };
+    eprintln!(
+        "{} {} ({}s)",
+        t.agent_started,
+        config::db_path().display(),
+        cfg.interval().as_secs()
+    );
+
+    loop {
+        let started = Instant::now();
+        cfg = Config::load();
+        match battery::read_all() {
+            Ok(list) => {
+                if let Some(sample) = make_sample(now_ts(), &list) {
+                    if let Err(e) = rec.record(&sample, &list, &cfg) {
+                        eprintln!("{}: {e}", cfg.lang().t().db_error);
+                    }
+                }
+            }
+            Err(e) => eprintln!("{}: {e}", cfg.lang().t().read_error),
+        }
+        std::thread::sleep(cfg.interval().saturating_sub(started.elapsed()));
+    }
+}

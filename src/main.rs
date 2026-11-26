@@ -1,8 +1,11 @@
 // On Windows (release builds), don't open a console window next to the GUI.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod agent;
 mod battery;
 mod cli;
+mod config;
+mod db;
 mod gui;
 mod i18n;
 
@@ -16,6 +19,8 @@ Usage:
     batkit                  open the window
     batkit --cli            plain-text output in the terminal
     batkit --json           JSON output
+    batkit --agent          record history in the background (keep it running)
+    batkit --history [N]    last N charge/discharge sessions (default 20)
     batkit --lang <code>    language: en-US, pt-BR or es-ES (default: OS language)
     batkit --help           this help";
 
@@ -29,12 +34,24 @@ fn main() -> ExitCode {
             .map(str::to_owned)
             .or_else(|| (a == "--lang").then(|| args.get(i + 1).cloned()).flatten())
     });
-    let lang = lang_arg.as_deref().and_then(Lang::from_code);
+    let lang = lang_arg
+        .as_deref()
+        .and_then(Lang::from_code)
+        .or(config::Config::load().lang);
 
     if has("--help") || has("-h") {
         attach_console();
         println!("{HELP}");
         return ExitCode::SUCCESS;
+    }
+    if has("--agent") {
+        attach_console();
+        return agent::run();
+    }
+    if let Some(i) = args.iter().position(|a| a == "--history") {
+        attach_console();
+        let limit = args.get(i + 1).and_then(|n| n.parse().ok()).unwrap_or(20);
+        return cli::history(limit, lang.unwrap_or_else(Lang::detect));
     }
     if has("--json") || has("--cli") {
         attach_console();
