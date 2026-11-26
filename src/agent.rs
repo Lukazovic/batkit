@@ -36,8 +36,34 @@ pub fn is_running() -> bool {
     try_lock().is_none()
 }
 
+/// Created by the window to ask the agent to exit.
+fn stop_file() -> std::path::PathBuf {
+    config::data_dir().join("agent.stop")
+}
+
+/// Exists while recording is paused from the tray.
+fn paused_file() -> std::path::PathBuf {
+    config::data_dir().join("agent.paused")
+}
+
+pub fn request_stop() -> std::io::Result<()> {
+    std::fs::write(stop_file(), b"")
+}
+
+pub fn is_paused() -> bool {
+    paused_file().exists()
+}
+
+/// Opens the window as a separate process.
+fn open_window() {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::process::Command::new(exe).spawn();
+    }
+}
+
 /// Starts `batkit --agent` as a separate process that outlives the window.
 pub fn spawn_detached() -> std::io::Result<()> {
+    let _ = std::fs::remove_file(stop_file());
     use std::process::{Command, Stdio};
     let mut cmd = Command::new(std::env::current_exe()?);
     cmd.arg("--agent")
@@ -247,14 +273,20 @@ pub fn run() -> ExitCode {
         cfg.interval().as_secs()
     );
 
+    let _ = std::fs::remove_file(stop_file());
+    let _ = std::fs::remove_file(paused_file());
+    let tray = if cfg.tray { crate::tray::start(cfg.lang()) } else { None };
+    let mut paused = false;
+
     let mut sampler = Sampler::new();
     let mut baseline = Baseline::default();
     let mut last_ts: Option<i64> = None;
     loop {
         let started = Instant::now();
         cfg = Config::load();
+        let mut tray_state = crate::tray::TrayState { paused, ..Default::default() };
         match battery::read_all() {
-            Ok(list) => {
+            Ok(list) if !paused => {
                 if let Some(mut sample) = make_sample(now_ts(), &list) {
                     sample.brightness = usage::brightness();
                     let on_battery = sample.state == "discharging";
@@ -262,6 +294,9 @@ pub fn run() -> ExitCode {
                     let snap = sampler.sample(sample.power_w, on_battery, base);
                     let dt = last_ts.map_or(0, |t| sample.ts - t).clamp(0, 2 * cfg.interval().as_secs() as i64);
                     last_ts = Some(sample.ts);
+                    tray_state.power_w = sample.power_w;
+                    tray_state.charge = sample.charge;
+                    tray_state.charging = sample.state == "charging";
                     let result = rec.record(&sample, &list, &cfg).and_then(|()| {
                         if on_battery && dt > 0 {
                             rec.db().insert_apps(sample.ts, dt as f64, &snap.rows())
@@ -274,8 +309,38 @@ pub fn run() -> ExitCode {
                     }
                 }
             }
+            Ok(_) => last_ts = None,
             Err(e) => eprintln!("{}: {e}", cfg.lang().t().read_error),
         }
-        std::thread::sleep(cfg.interval().saturating_sub(started.elapsed()));
+        if let Some(t) = &tray {
+            t.update(tray_state);
+        }
+
+        // Wait for the next sample, checking the tray and the stop file every second.
+        while started.elapsed() < cfg.interval() {
+            if stop_file().exists() {
+                let _ = std::fs::remove_file(stop_file());
+                let _ = std::fs::remove_file(paused_file());
+                return ExitCode::SUCCESS;
+            }
+            for cmd in tray.as_ref().map(|t| t.commands()).unwrap_or_default() {
+                match cmd {
+                    crate::tray::TrayCmd::Open => open_window(),
+                    crate::tray::TrayCmd::TogglePause => {
+                        paused = !paused;
+                        let _ = if paused {
+                            std::fs::write(paused_file(), b"")
+                        } else {
+                            std::fs::remove_file(paused_file())
+                        };
+                    }
+                    crate::tray::TrayCmd::Quit => {
+                        let _ = std::fs::remove_file(paused_file());
+                        return ExitCode::SUCCESS;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(250).min(cfg.interval().saturating_sub(started.elapsed())));
+        }
     }
 }

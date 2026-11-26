@@ -15,6 +15,8 @@ pub struct Config {
     pub raw_days: u32,
     /// Days of history kept in total (sessions and daily health are kept forever).
     pub keep_days: u32,
+    /// Show the agent's icon in the system tray (applies when the agent starts).
+    pub tray: bool,
 }
 
 impl Default for Config {
@@ -24,6 +26,7 @@ impl Default for Config {
             interval_s: 10,
             raw_days: 7,
             keep_days: 90,
+            tray: true,
         }
     }
 }

@@ -23,10 +23,15 @@ dirs = "5"
 # Local time formatting
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
+auto-launch = "0.6.0"
 
 [target.'cfg(windows)'.dependencies]
-# Only needed so --cli/--json can print to the terminal on Windows
-windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
+tray-icon = "0.27.0"
+# Console output for --cli/--json, and the message loop for the tray icon
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3.8", features = ["blocking"] }
 
 [profile.release]
 opt-level = 3

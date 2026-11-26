@@ -15,6 +15,11 @@ measurement: GPU, disk and radio use aren't seen per app. You get the live list 
 **Now** tab, the top consumers of each session, of your last 5 sessions on battery, and
 of any period on the **History** tab.
 
+**Always on.** In **Settings** you can start recording at login, pause or stop it, choose
+how often to sample and how long to keep history. While recording, the agent shows a tray
+icon with the current watts and charge (Linux and Windows; on GNOME it needs the
+*AppIndicator and KStatusNotifierItem Support* extension, which Ubuntu ships by default).
+
 The interface is available in **English (US)**, **Português (Brasil)** and **Español (España)**.
 It starts in your OS language, and you can switch it from the picker in the top-right corner (the choice is remembered).
 
@@ -27,7 +32,8 @@ batkit --json            # JSON (for scripts)
 batkit --lang pt-BR      # force a language: en-US, pt-BR or es-ES
 batkit --agent           # record history in the background (keep it running)
 batkit --history 10      # last 10 charge/discharge sessions
-batkit --tab history     # open the window on a tab: now, history, sessions
+batkit --autostart on    # start recording at login (off to disable)
+batkit --tab history     # open the window on a tab: now, history, sessions, settings
 ```
 
 History is stored in a SQLite database in your user data folder

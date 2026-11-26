@@ -3,6 +3,7 @@
 mod history;
 mod now;
 mod sessions;
+mod settings;
 mod widgets;
 
 use crate::agent;
@@ -23,6 +24,7 @@ enum Tab {
     Now,
     History,
     Sessions,
+    Settings,
 }
 
 impl Tab {
@@ -31,6 +33,7 @@ impl Tab {
             "now" => Some(Tab::Now),
             "history" => Some(Tab::History),
             "sessions" => Some(Tab::Sessions),
+            "settings" => Some(Tab::Settings),
             _ => None,
         }
     }
@@ -66,10 +69,12 @@ struct App {
     copied_at: Option<Instant>,
     db: Result<Db, String>,
     agent_running: bool,
+    agent_paused: bool,
     agent_checked: Instant,
     agent_error: Option<String>,
     history: history::HistoryTab,
     sessions: sessions::SessionsTab,
+    settings: settings::SettingsTab,
 }
 
 impl App {
@@ -91,10 +96,12 @@ impl App {
             copied_at: None,
             db: Db::open().map_err(|e| e.to_string()),
             agent_running: agent::is_running(),
+            agent_paused: agent::is_paused(),
             agent_checked: Instant::now(),
             agent_error: None,
             history: Default::default(),
             sessions: Default::default(),
+            settings: Default::default(),
         };
         app.refresh();
         // CPU use needs two readings: take the second one after 1 s instead of 3 s.
@@ -127,6 +134,22 @@ impl App {
         ctx.send_viewport_cmd(ViewportCommand::Title(lang.t().app_title.into()));
     }
 
+    fn check_agent(&mut self) {
+        self.agent_running = agent::is_running();
+        self.agent_paused = self.agent_running && agent::is_paused();
+        self.agent_checked = Instant::now();
+    }
+
+    fn stop_agent(&mut self) {
+        match agent::request_stop() {
+            Ok(()) => self.agent_error = None,
+            Err(e) => self.agent_error = Some(e.to_string()),
+        }
+        // the agent notices within a second
+        std::thread::sleep(Duration::from_millis(1200));
+        self.check_agent();
+    }
+
     fn start_agent(&mut self) {
         match agent::spawn_detached() {
             Ok(()) => {
@@ -147,8 +170,7 @@ impl eframe::App for App {
             self.refresh();
         }
         if self.agent_checked.elapsed() >= AGENT_CHECK_EVERY {
-            self.agent_running = agent::is_running();
-            self.agent_checked = Instant::now();
+            self.check_agent();
         }
         ctx.request_repaint_after(Duration::from_secs(1));
 
@@ -158,7 +180,7 @@ impl eframe::App for App {
             ui.add_space(12.0);
 
             let t = self.lang.t();
-            if self.tab != Tab::Now && !self.agent_running {
+            if matches!(self.tab, Tab::History | Tab::Sessions) && !self.agent_running {
                 if banner(ui, AMBER, t.recording_off, Some(t.start_recording)) {
                     self.start_agent();
                 }
@@ -171,6 +193,7 @@ impl eframe::App for App {
 
             let lang = self.lang;
             let db = self.db.as_ref().ok();
+            let mut action = None;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.tab {
@@ -180,7 +203,15 @@ impl eframe::App for App {
                     }
                     Tab::History => self.history.show(ui, db, lang),
                     Tab::Sessions => self.sessions.show(ui, db, lang),
+                    Tab::Settings => {
+                        action = self.settings.show(ui, &mut self.cfg, self.agent_running, self.agent_paused, lang);
+                    }
                 });
+            match action {
+                Some(settings::Action::StartAgent) => self.start_agent(),
+                Some(settings::Action::StopAgent) => self.stop_agent(),
+                None => {}
+            }
         });
     }
 }
@@ -190,10 +221,10 @@ impl App {
         let t = self.lang.t();
         ui.horizontal(|ui| {
             ui.label(RichText::new(t.app_title).size(26.0).strong());
-            let status = if self.agent_running {
-                (GREEN, t.recording_on)
-            } else {
-                (WEAK, t.recording_paused)
+            let status = match (self.agent_running, self.agent_paused) {
+                (true, false) => (GREEN, t.recording_on),
+                (true, true) => (AMBER, t.recording_paused_tray),
+                _ => (WEAK, t.recording_paused),
             };
             ui.add_space(4.0);
             let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
@@ -220,7 +251,12 @@ impl App {
             segmented(
                 ui,
                 &mut self.tab,
-                &[(Tab::Now, t.tab_now), (Tab::History, t.tab_history), (Tab::Sessions, t.tab_sessions)],
+                &[
+                    (Tab::Now, t.tab_now),
+                    (Tab::History, t.tab_history),
+                    (Tab::Sessions, t.tab_sessions),
+                    (Tab::Settings, t.tab_settings),
+                ],
             );
             if self.tab == Tab::Now {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

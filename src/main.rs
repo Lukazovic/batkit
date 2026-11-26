@@ -2,12 +2,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod agent;
+mod autostart;
 mod battery;
 mod cli;
 mod config;
 mod db;
 mod gui;
 mod i18n;
+mod tray;
 mod usage;
 
 use i18n::Lang;
@@ -21,8 +23,9 @@ Usage:
     batkit --cli            plain-text output in the terminal
     batkit --json           JSON output
     batkit --agent          record history in the background (keep it running)
+    batkit --autostart on   start recording at login (off to disable, no value to check)
     batkit --history [N]    last N charge/discharge sessions (default 20)
-    batkit --tab <name>     open the window on a tab: now, history, sessions
+    batkit --tab <name>     open the window on a tab: now, history, sessions, settings
     batkit --lang <code>    language: en-US, pt-BR or es-ES (default: OS language)
     batkit --help           this help";
 
@@ -45,6 +48,24 @@ fn main() -> ExitCode {
         attach_console();
         println!("{HELP}");
         return ExitCode::SUCCESS;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--autostart") {
+        attach_console();
+        let on = match args.get(i + 1).map(String::as_str) {
+            Some("on") => true,
+            Some("off") => false,
+            _ => {
+                println!("{}", autostart::is_enabled());
+                return ExitCode::SUCCESS;
+            }
+        };
+        return match autostart::set(on) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if has("--agent") {
         attach_console();
