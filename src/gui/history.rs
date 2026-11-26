@@ -5,7 +5,7 @@ use crate::agent::now_ts;
 use crate::db::{AppEnergy, Db, Sample};
 use crate::i18n::Lang;
 use eframe::egui::{self, Color32, RichText};
-use egui_plot::{GridInput, GridMark, Line, Plot, PlotPoints};
+use egui_plot::{GridInput, GridMark, Line, LineStyle, Plot, PlotPoints};
 use std::time::{Duration, Instant};
 
 /// A gap longer than this between two samples breaks the line (agent off, sleep).
@@ -229,21 +229,21 @@ impl HistoryTab {
         ) {
             self.reload(db);
         }
-        ui.add_space(8.0);
+        ui.add_space(SP_S);
 
         if let Some(e) = &self.error {
             card(ui, |ui| {
-                ui.label(RichText::new(t.db_error).color(RED).strong());
-                ui.label(RichText::new(e).color(WEAK));
+                ui.label(RichText::new(t.db_error).color(pal().red).strong());
+                ui.label(RichText::new(e).color(pal().weak));
             });
             return;
         }
         if self.samples.len() < 2 {
             card(ui, |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.add_space(16.0);
-                    ui.label(RichText::new(t.no_history).color(WEAK));
-                    ui.add_space(16.0);
+                    ui.add_space(SP_L);
+                    ui.label(RichText::new(t.no_history).color(pal().weak));
+                    ui.add_space(SP_L);
                 });
             });
             return;
@@ -258,7 +258,7 @@ impl HistoryTab {
                 stat(&mut cols[3], t.peak_power, &lang.num(stats.peak_w.map(|v| v as f32), 1, "W"));
             });
         });
-        ui.add_space(12.0);
+        ui.add_space(SP_M);
 
         let tz = tz_offset_s();
         let now = now_ts();
@@ -269,55 +269,63 @@ impl HistoryTab {
         // Power: discharge and charge drawn in different colours.
         card(ui, |ui| {
             section_title(ui, t.power);
-            legend(ui, &[(GREEN, t.kind_discharge), (BLUE, t.kind_charge)]);
+            legend(ui, &[(pal().green, false, t.kind_discharge), (pal().blue, true, t.kind_charge)]);
             let segs = segments(&data, tz, |s| s.power_w, |s| match s.state.as_str() {
                 "discharging" => 0,
                 "charging" => 1,
                 _ => 2,
             });
             plot(ui, "power", lang, tz, (x_lo, x_hi), None, "W", |p| {
+                // Shape as well as colour: discharge is a filled solid line, charging is dashed.
                 for (g, pts) in segs {
-                    let (color, name) = match g {
-                        0 => (GREEN, t.kind_discharge),
-                        1 => (BLUE, t.kind_charge),
+                    let line = Line::new(PlotPoints::from(pts)).width(1.6_f32);
+                    p.line(match g {
+                        0 => line.color(pal().green).fill(0.0_f32).name(t.kind_discharge),
+                        1 => line.color(pal().blue).style(LineStyle::dashed_loose()).name(t.kind_charge),
                         _ => continue,
-                    };
-                    p.line(Line::new(PlotPoints::from(pts)).color(color).width(1.6_f32).fill(0.0_f32).name(name));
+                    });
                 }
             });
         });
-        ui.add_space(12.0);
+        ui.add_space(SP_M);
 
         card(ui, |ui| {
             section_title(ui, t.top_period);
-            ui.add_space(4.0);
+            ui.add_space(SP_XS);
             if self.apps.is_empty() {
-                ui.label(RichText::new(t.no_app_data).color(WEAK));
+                ui.label(RichText::new(t.no_app_data).color(pal().weak));
             } else {
                 usage_rows(ui, &energy_rows(&self.apps, lang));
             }
         });
-        ui.add_space(12.0);
+        ui.add_space(SP_M);
 
         card(ui, |ui| {
             section_title(ui, t.charge_chart);
             let segs = segments(&data, tz, |s| s.charge, |_| 0);
             plot(ui, "charge", lang, tz, (x_lo, x_hi), Some(100.0), "%", |p| {
                 for (_, pts) in segs {
-                    p.line(Line::new(PlotPoints::from(pts)).color(VIOLET).width(1.6_f32).fill(0.0_f32).name(t.charge_chart));
+                    p.line(Line::new(PlotPoints::from(pts)).color(pal().violet).width(1.6_f32).fill(0.0_f32).name(t.charge_chart));
                 }
             });
         });
     }
 }
 
-fn legend(ui: &mut egui::Ui, items: &[(Color32, &str)]) {
+/// Legend entries drawn as short line samples (solid or dashed), matching the chart.
+fn legend(ui: &mut egui::Ui, items: &[(Color32, bool, &str)]) {
     ui.horizontal(|ui| {
-        for (c, name) in items {
-            let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-            ui.painter().circle_filled(r.center(), 4.0, *c);
-            ui.label(RichText::new(*name).size(12.0).color(WEAK));
-            ui.add_space(8.0);
+        for (c, dashed, name) in items {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(SP_L + SP_XS, SP_M), egui::Sense::hover());
+            let stroke = egui::Stroke::new(2.0_f32, *c);
+            let (a, b) = (r.left_center(), r.right_center());
+            if *dashed {
+                ui.painter().add(egui::Shape::dashed_line(&[a, b], stroke, 4.0, 3.0));
+            } else {
+                ui.painter().line_segment([a, b], stroke);
+            }
+            ui.label(RichText::new(*name).size(SMALL).color(pal().weak));
+            ui.add_space(SP_S);
         }
     });
 }

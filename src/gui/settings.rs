@@ -1,7 +1,7 @@
 //! "Settings" tab: recording, start at login, tray and data retention.
 
 use super::widgets::*;
-use crate::config::{self, Config};
+use crate::config::{self, Config, ThemeChoice};
 use crate::i18n::Lang;
 use eframe::egui::{self, RichText};
 
@@ -33,12 +33,12 @@ impl SettingsTab {
 
         card(ui, |ui| {
             section_title(ui, t.settings_recording);
-            ui.add_space(4.0);
+            ui.add_space(SP_XS);
             ui.horizontal(|ui| {
                 let (color, label) = match (running, paused) {
-                    (true, false) => (GREEN, t.recording_on),
-                    (true, true) => (AMBER, t.recording_paused_tray),
-                    _ => (WEAK, t.recording_paused),
+                    (true, false) => (pal().green, t.recording_on),
+                    (true, true) => (pal().amber, t.recording_paused_tray),
+                    _ => (pal().weak, t.recording_paused),
                 };
                 pill(ui, label, color);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -51,7 +51,7 @@ impl SettingsTab {
                     }
                 });
             });
-            ui.add_space(8.0);
+            ui.add_space(SP_S);
 
             let mut on = autostart;
             if ui.checkbox(&mut on, t.autostart_label).changed() {
@@ -68,32 +68,49 @@ impl SettingsTab {
                 cfg.tray = tray;
                 let _ = cfg.save();
             }
-            ui.label(RichText::new(t.tray_note).size(12.0).color(WEAK));
+            ui.label(RichText::new(t.tray_note).size(SMALL).color(pal().weak));
             if let Some(e) = &self.error {
-                ui.label(RichText::new(e).color(RED));
+                ui.label(RichText::new(e).color(pal().red));
             }
         });
-        ui.add_space(12.0);
+        ui.add_space(SP_M);
+
+        card(ui, |ui| {
+            section_title(ui, t.appearance_title);
+            ui.add_space(SP_XS);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(t.theme_label).color(pal().weak));
+                let options = [
+                    (ThemeChoice::System, t.theme_system),
+                    (ThemeChoice::Dark, t.theme_dark),
+                    (ThemeChoice::Light, t.theme_light),
+                ];
+                if segmented(ui, &mut cfg.theme, &options) {
+                    let _ = cfg.save();
+                }
+            });
+        });
+        ui.add_space(SP_M);
 
         card(ui, |ui| {
             section_title(ui, t.data_title);
-            ui.add_space(4.0);
+            ui.add_space(SP_XS);
             let mut changed = false;
             egui::Grid::new("data-settings")
                 .num_columns(2)
-                .spacing([16.0, 10.0])
+                .spacing([SP_L, SP_M])
                 .show(ui, |ui| {
-                    ui.label(RichText::new(t.interval_label).color(WEAK));
+                    ui.label(RichText::new(t.interval_label).color(pal().weak));
                     changed |= ui
                         .add(egui::Slider::new(&mut cfg.interval_s, 5..=60).suffix(" s"))
                         .changed();
                     ui.end_row();
-                    ui.label(RichText::new(t.raw_days_label).color(WEAK));
+                    ui.label(RichText::new(t.raw_days_label).color(pal().weak));
                     changed |= ui
                         .add(egui::Slider::new(&mut cfg.raw_days, 1..=30).suffix(format!(" {}", t.days_unit)))
                         .changed();
                     ui.end_row();
-                    ui.label(RichText::new(t.keep_days_label).color(WEAK));
+                    ui.label(RichText::new(t.keep_days_label).color(pal().weak));
                     changed |= ui
                         .add(egui::Slider::new(&mut cfg.keep_days, 30..=365).suffix(format!(" {}", t.days_unit)))
                         .changed();
@@ -103,11 +120,11 @@ impl SettingsTab {
                 cfg.keep_days = cfg.keep_days.max(cfg.raw_days);
                 let _ = cfg.save();
             }
-            ui.add_space(8.0);
-            ui.label(RichText::new(t.data_folder).color(WEAK));
+            ui.add_space(SP_S);
+            ui.label(RichText::new(t.data_folder).color(pal().weak));
             ui.horizontal(|ui| {
                 let dir = config::data_dir();
-                ui.add(egui::Label::new(RichText::new(dir.display().to_string()).monospace().size(12.0)).truncate());
+                ui.add(egui::Label::new(RichText::new(dir.display().to_string()).monospace().size(SMALL)).truncate());
                 if ui.button(t.open_folder).clicked() {
                     open_folder(&dir);
                 }

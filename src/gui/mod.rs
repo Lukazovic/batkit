@@ -9,7 +9,7 @@ mod widgets;
 
 use crate::agent;
 use crate::battery::{self, BatteryInfo};
-use crate::config::Config;
+use crate::config::{Config, ThemeChoice};
 use crate::db::Db;
 use crate::i18n::Lang;
 use crate::usage::{Sampler, Snapshot};
@@ -19,6 +19,19 @@ use widgets::*;
 
 const REFRESH_EVERY: Duration = Duration::from_secs(3);
 const AGENT_CHECK_EVERY: Duration = Duration::from_secs(5);
+/// Readings older than this are flagged as possibly out of date.
+const STALE_AFTER: Duration = Duration::from_secs(15);
+
+const TABS: [Tab; 5] = [Tab::Now, Tab::History, Tab::Sessions, Tab::Insights, Tab::Settings];
+const TAB_KEYS: [egui::Key; 5] = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5];
+
+pub fn apply_theme(ctx: &egui::Context, choice: ThemeChoice) {
+    ctx.set_theme(match choice {
+        ThemeChoice::System => egui::ThemePreference::System,
+        ThemeChoice::Dark => egui::ThemePreference::Dark,
+        ThemeChoice::Light => egui::ThemePreference::Light,
+    });
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -69,6 +82,8 @@ struct App {
     snapshot: Snapshot,
     baseline: agent::Baseline,
     last_refresh: Instant,
+    /// When the battery was last read successfully.
+    last_ok: Option<Instant>,
     copied_at: Option<Instant>,
     db: Result<Db, String>,
     agent_running: bool,
@@ -85,6 +100,7 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>, forced_lang: Option<Lang>, tab: Tab) -> Self {
         apply_style(&cc.egui_ctx);
         let cfg = Config::load();
+        apply_theme(&cc.egui_ctx, cfg.theme);
         let lang = forced_lang.unwrap_or_else(|| cfg.lang());
         cc.egui_ctx
             .send_viewport_cmd(ViewportCommand::Title(lang.t().app_title.into()));
@@ -97,6 +113,7 @@ impl App {
             snapshot: Snapshot::default(),
             baseline: Default::default(),
             last_refresh: Instant::now(),
+            last_ok: None,
             copied_at: None,
             db: Db::open().map_err(|e| e.to_string()),
             agent_running: agent::is_running(),
@@ -119,6 +136,9 @@ impl App {
     fn refresh(&mut self) {
         self.data = battery::read_all();
         self.last_refresh = Instant::now();
+        if self.data.is_ok() {
+            self.last_ok = Some(self.last_refresh);
+        }
         let sample = self
             .data
             .as_ref()
@@ -172,6 +192,12 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        set_theme(ctx.theme());
+        for (tab, key) in TABS.iter().zip(TAB_KEYS) {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) {
+                self.tab = *tab;
+            }
+        }
         if self.last_refresh.elapsed() >= REFRESH_EVERY {
             self.refresh();
         }
@@ -180,21 +206,21 @@ impl eframe::App for App {
         }
         ctx.request_repaint_after(Duration::from_secs(1));
 
-        let panel = egui::Frame::none().fill(BG).inner_margin(Margin::same(20.0));
+        let panel = egui::Frame::none().fill(pal().bg).inner_margin(Margin::same(SP_L));
         egui::CentralPanel::default().frame(panel).show(ctx, |ui| {
             self.header(ui);
-            ui.add_space(12.0);
+            ui.add_space(SP_M);
 
             let t = self.lang.t();
             if matches!(self.tab, Tab::History | Tab::Sessions) && !self.agent_running {
-                if banner(ui, AMBER, t.recording_off, Some(t.start_recording)) {
+                if banner(ui, pal().amber, t.recording_off, Some(t.start_recording)) {
                     self.start_agent();
                 }
-                ui.add_space(8.0);
+                ui.add_space(SP_S);
             }
             if let Some(e) = &self.agent_error {
-                banner(ui, RED, &format!("{}: {e}", t.start_recording), None);
-                ui.add_space(8.0);
+                banner(ui, pal().red, &format!("{}: {e}", t.start_recording), None);
+                ui.add_space(SP_S);
             }
 
             let lang = self.lang;
@@ -205,15 +231,16 @@ impl eframe::App for App {
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.tab {
                     Tab::Now => {
-                        refresh_clicked = now_toolbar(ui, &self.data, &mut self.copied_at, lang);
+                        refresh_clicked = now_toolbar(ui, &self.data, self.last_ok, &mut self.copied_at, lang);
                         now::show(ui, &self.data, &self.snapshot, lang);
-                        ui.label(RichText::new(t.health_note).size(11.5).color(WEAK));
+                        ui.label(RichText::new(t.health_note).size(SMALL).color(pal().weak));
                     }
                     Tab::History => self.history.show(ui, db, lang),
                     Tab::Sessions => self.sessions.show(ui, db, lang),
                     Tab::Insights => self.insights.show(ui, db, &mut self.cfg, lang),
                     Tab::Settings => {
                         action = self.settings.show(ui, &mut self.cfg, self.agent_running, self.agent_paused, lang);
+                        apply_theme(ui.ctx(), self.cfg.theme);
                     }
                 });
             if refresh_clicked {
@@ -234,19 +261,19 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t.app_title).size(26.0).strong());
             let status = match (self.agent_running, self.agent_paused) {
-                (true, false) => (GREEN, t.recording_on),
-                (true, true) => (AMBER, t.recording_paused_tray),
-                _ => (WEAK, t.recording_paused),
+                (true, false) => (pal().green, t.recording_on),
+                (true, true) => (pal().amber, t.recording_paused_tray),
+                _ => (pal().weak, t.recording_paused),
             };
-            ui.add_space(4.0);
+            ui.add_space(SP_XS);
             let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
             ui.painter().circle_filled(r.center(), 4.0, status.0);
-            ui.label(RichText::new(status.1).size(12.5).color(WEAK));
+            ui.label(RichText::new(status.1).size(SMALL).color(pal().weak));
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let mut lang = self.lang;
                 egui::ComboBox::from_id_salt("lang")
-                    .selected_text(format!("🌐 {}", lang.native_name()))
+                    .selected_text(lang.native_name())
                     .show_ui(ui, |ui| {
                         for l in Lang::ALL {
                             ui.selectable_value(&mut lang, l, l.native_name());
@@ -257,20 +284,16 @@ impl App {
                 }
             });
         });
-        ui.add_space(6.0);
+        ui.add_space(SP_S);
 
         ui.horizontal(|ui| {
-            segmented(
-                ui,
-                &mut self.tab,
-                &[
-                    (Tab::Now, t.tab_now),
-                    (Tab::History, t.tab_history),
-                    (Tab::Sessions, t.tab_sessions),
-                    (Tab::Insights, t.tab_insights),
-                    (Tab::Settings, t.tab_settings),
-                ],
-            );
+            let labels = [t.tab_now, t.tab_history, t.tab_sessions, t.tab_insights, t.tab_settings];
+            let hints: Vec<String> = TAB_KEYS
+                .iter()
+                .map(|k| ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, *k)))
+                .collect();
+            let options: Vec<(Tab, &str)> = TABS.iter().copied().zip(labels).collect();
+            segmented_hinted(ui, &mut self.tab, &options, &hints);
         });
     }
 }
@@ -279,12 +302,21 @@ impl App {
 fn now_toolbar(
     ui: &mut egui::Ui,
     data: &Result<Vec<BatteryInfo>, String>,
+    last_ok: Option<Instant>,
     copied_at: &mut Option<Instant>,
     lang: Lang,
 ) -> bool {
     let t = lang.t();
     let mut refresh = false;
     ui.horizontal(|ui| {
+        // When the numbers below were read, and a warning if that was too long ago.
+        match last_ok {
+            Some(at) if data.is_ok() && at.elapsed() < STALE_AFTER => {
+                let n = at.elapsed().as_secs().to_string();
+                ui.label(RichText::new(t.updated_ago.replace("{n}", &n)).size(SMALL).color(pal().weak));
+            }
+            _ => pill(ui, t.stale, pal().amber),
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             refresh = ui.button(t.refresh).clicked();
             let copied = copied_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2));
@@ -296,6 +328,6 @@ fn now_toolbar(
             }
         });
     });
-    ui.add_space(4.0);
+    ui.add_space(SP_XS);
     refresh
 }

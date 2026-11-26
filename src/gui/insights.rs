@@ -48,10 +48,10 @@ impl InsightsTab {
                 }
                 ui.vertical(|ui| {
                     if let Some(m) = trend.per_month {
-                        ui.label(RichText::new(t.per_month.replace("{x}", &lang.num(Some(m as f32), 2, ""))).color(WEAK));
+                        ui.label(RichText::new(t.per_month.replace("{x}", &lang.num(Some(m as f32), 2, ""))).color(pal().weak));
                     }
                     if let Some(c) = trend.cycles_per_month {
-                        ui.label(RichText::new(t.cycles_per_month.replace("{n}", &lang.num(Some(c as f32), 1, ""))).color(WEAK));
+                        ui.label(RichText::new(t.cycles_per_month.replace("{n}", &lang.num(Some(c as f32), 1, ""))).color(pal().weak));
                     }
                 });
             });
@@ -63,11 +63,11 @@ impl InsightsTab {
             };
             ui.add(egui::Label::new(RichText::new(text)).wrap());
             if self.health.len() >= 2 {
-                ui.add_space(6.0);
+                ui.add_space(SP_S);
                 health_plot(ui, &self.health, lang);
             }
         });
-        ui.add_space(12.0);
+        ui.add_space(SP_M);
 
         // ---- sleep blockers
         card(ui, |ui| {
@@ -81,22 +81,22 @@ impl InsightsTab {
             });
             match &self.blockers {
                 None => {
-                    ui.label(RichText::new(t.awake_unavailable).color(WEAK));
+                    ui.label(RichText::new(t.awake_unavailable).color(pal().weak));
                 }
                 Some(b) if b.is_empty() => {
-                    ui.label(RichText::new(t.awake_none).color(WEAK));
+                    ui.label(RichText::new(t.awake_none).color(pal().weak));
                 }
                 Some(b) => {
                     for x in b {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(&x.who).strong());
-                            ui.label(RichText::new(&x.why).color(WEAK));
+                            ui.label(RichText::new(&x.why).color(pal().weak));
                         });
                     }
                 }
             }
         });
-        ui.add_space(12.0);
+        ui.add_space(SP_M);
 
         // ---- alerts + detailed mode
         card(ui, |ui| {
@@ -104,8 +104,8 @@ impl InsightsTab {
             if ui.checkbox(&mut cfg.alerts, t.alerts_label).changed() {
                 let _ = cfg.save();
             }
-            ui.add(egui::Label::new(RichText::new(t.alerts_note).size(12.0).color(WEAK)).wrap());
-            ui.add_space(10.0);
+            ui.add(egui::Label::new(RichText::new(t.alerts_note).size(SMALL).color(pal().weak)).wrap());
+            ui.add_space(SP_M);
 
             section_title(ui, t.detailed_title);
             if ui.checkbox(&mut cfg.detailed, t.detailed_label).changed() {
@@ -113,29 +113,29 @@ impl InsightsTab {
             }
             match self.rapl {
                 Some(RaplStatus::Available) => {
-                    ui.label(RichText::new(t.detailed_available).size(12.0).color(GREEN));
+                    ui.label(RichText::new(t.detailed_available).size(SMALL).color(pal().green));
                 }
                 Some(RaplStatus::NeedsPermission) => {
-                    ui.add(egui::Label::new(RichText::new(t.detailed_needs_perm).size(12.0).color(WEAK)).wrap());
+                    ui.add(egui::Label::new(RichText::new(t.detailed_needs_perm).size(SMALL).color(pal().weak)).wrap());
                     let cmd = format!("sudo chmod o+r {}/energy_uj", insights::RAPL_DIR);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&cmd).monospace().size(12.0));
+                        ui.label(RichText::new(&cmd).monospace().size(SMALL));
                         if ui.small_button(t.copy).clicked() {
                             ui.ctx().output_mut(|o| o.copied_text = cmd.clone());
                         }
                     });
                 }
                 _ => {
-                    ui.add(egui::Label::new(RichText::new(t.detailed_missing).size(12.0).color(WEAK)).wrap());
+                    ui.add(egui::Label::new(RichText::new(t.detailed_missing).size(SMALL).color(pal().weak)).wrap());
                 }
             }
         });
-        ui.add_space(12.0);
+        ui.add_space(SP_M);
 
         // ---- export
         card(ui, |ui| {
             section_title(ui, t.export_title);
-            ui.add(egui::Label::new(RichText::new(t.export_note).size(12.0).color(WEAK)).wrap());
+            ui.add(egui::Label::new(RichText::new(t.export_note).size(SMALL).color(pal().weak)).wrap());
             ui.horizontal(|ui| {
                 for (fmt, label) in [(Format::Csv, t.export_csv), (Format::Json, t.export_json)] {
                     if ui.button(label).clicked() {
@@ -148,13 +148,13 @@ impl InsightsTab {
             });
             match &self.export_result {
                 Some(Ok(files)) => {
-                    ui.label(RichText::new(t.export_done).color(GREEN));
+                    ui.label(RichText::new(t.export_done).color(pal().green));
                     for f in files {
-                        ui.label(RichText::new(f.display().to_string()).monospace().size(11.5).color(WEAK));
+                        ui.label(RichText::new(f.display().to_string()).monospace().size(SMALL).color(pal().weak));
                     }
                 }
                 Some(Err(e)) => {
-                    ui.label(RichText::new(e).color(RED));
+                    ui.label(RichText::new(e).color(pal().red));
                 }
                 None => {}
             }
@@ -189,7 +189,7 @@ fn health_plot(ui: &mut egui::Ui, rows: &[HealthRow], lang: Lang) {
             format!("{}\n{}", lang.day_month((p.x * 86_400.0) as i64), lang.num(Some(p.y as f32), 1, "%"))
         })
         .show(ui, |p| {
-            p.hline(HLine::new(80.0).color(AMBER).style(LineStyle::dashed_loose()).width(1.0_f32));
-            p.line(Line::new(PlotPoints::from(pts)).color(GREEN).width(2.0_f32));
+            p.hline(HLine::new(80.0).color(pal().amber).style(LineStyle::dashed_loose()).width(1.0_f32));
+            p.line(Line::new(PlotPoints::from(pts)).color(pal().green).width(2.0_f32));
         });
 }

@@ -41,7 +41,9 @@ To make it permanent, add a udev rule, for example in
 SUBSYSTEM=="powercap", ACTION=="add", RUN+="/bin/chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj"
 ```
 
-The interface is available in **English (US)**, **Português (Brasil)** and **Español (España)**.
+The interface is available in **English (US)**, **Português (Brasil)** and **Español (España)**,
+in a dark or light theme that follows your system (or pick one in **Settings**). Switch tabs
+with Ctrl+1…5 (⌘1…5 on macOS); screen readers can read the charge and health meters.
 It starts in your OS language, and you can switch it from the picker in the top-right corner (the choice is remembered).
 
 ## Usage

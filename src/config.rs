@@ -4,6 +4,16 @@ use crate::i18n::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// Light/dark appearance of the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeChoice {
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -21,6 +31,7 @@ pub struct Config {
     pub alerts: bool,
     /// Use measured CPU power (RAPL on Linux) when the OS lets batkit read it.
     pub detailed: bool,
+    pub theme: ThemeChoice,
 }
 
 impl Default for Config {
@@ -33,6 +44,7 @@ impl Default for Config {
             tray: true,
             alerts: true,
             detailed: true,
+            theme: ThemeChoice::System,
         }
     }
 }
